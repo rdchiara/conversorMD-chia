@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Conversor para Markdown</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="topo">
+    <div class="titulo-box">
+      <img src="icons/icon32.png" alt="Ícone" width="26" height="26" />
+      <div>
+        <h1>Conversor → .MD</h1>
+        <span id="status-motor" class="status-motor carregando">Verificando motor local...</span>
+      </div>
+    </div>
+    <button id="btn-abrir-app" class="btn-mini oculto" title="Abrir interface completa do ConversorMD" type="button">
+      ↗ App
+    </button>
+  </header>
+
+  <main>
+    <!-- Zona de arrastar e soltar -->
+    <div id="zona-drop" class="zona-drop" role="button" tabindex="0">
+      <input
+        id="input-file"
+        type="file"
+        accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.csv,.tsv,.html,.htm,.xml,.json,.yaml,.yml,.rtf,.epub,.ipynb,.txt,.md,.rst,.tex,.eml,.msg"
+        hidden
+      />
+      <div class="drop-icone">📄</div>
+      <p class="drop-titulo">Arraste um documento aqui</p>
+      <p class="drop-sub">ou clique para escolher (DOCX, XLSX, PPTX, PDF, ODT, CSV, HTML...)</p>
+    </div>
+
+    <div class="opcoes">
+      <label class="chk">
+        <input id="opt-quebra" type="checkbox" />
+        <span>Separar páginas/slides (<code>---</code>)</span>
+      </label>
+    </div>
+
+    <!-- Mensagem de erro ou carregamento -->
+    <div id="mensagem-status" class="mensagem oculto"></div>
+
+    <!-- Resultado pronto -->
+    <section id="secao-resultado" class="resultado oculto">
+      <div class="res-cabecalho">
+        <strong id="res-nome">documento.md</strong>
+        <span id="res-meta" class="res-meta"></span>
+      </div>
+
+      <textarea id="res-texto" class="res-texto" readonly aria-label="Markdown convertido"></textarea>
+
+      <div class="acoes-principais">
+        <button id="btn-inserir-chat" class="btn btn-primario" type="button">
+          ✨ Inserir no chat atual
+        </button>
+      </div>
+
+      <div class="acoes-secundarias">
+        <button id="btn-copiar" class="btn btn-secundario" type="button">📋 Copiar</button>
+        <button id="btn-baixar" class="btn btn-secundario" type="button">⬇ Baixar .md</button>
+        <button id="btn-novo" class="btn btn-secundario" type="button">↺ Outro</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <span>100% local • Compatível com Gemini, Claude e ChatGPT</span>
+  </footer>
+
+  <script src="converter.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

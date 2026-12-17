@@ -5,3 +5,4 @@ odfpy>=1.4.1
 fastapi>=0.115.0
 uvicorn>=0.32.0
 python-multipart>=0.0.12
+mcp>=1.2.0

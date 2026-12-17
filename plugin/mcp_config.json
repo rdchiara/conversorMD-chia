@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "conversor-md": {
+      "command": "ConversorMD",
+      "args": ["--mcp"]
+    }
+  }
+}

@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -71,7 +72,15 @@ CONVERTIDOS_DIR.mkdir(parents=True, exist_ok=True)
 # Trava para evitar escrita simultânea no histórico quando vários PDFs chegam juntos
 _historico_lock = threading.Lock()
 
-app = FastAPI(title="Conversor de Documentos para Markdown", version="2.0.0")
+app = FastAPI(title="Conversor de Documentos para Markdown", version="2.1.0")
+# Permite apenas chamadas locais e da extensão de navegador (Chrome/Edge/Firefox)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(chrome-extension|moz-extension)://.*$|^http://(127\.0\.0\.1|localhost)(:\d+)?$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -149,7 +158,7 @@ async def pagina_inicial() -> FileResponse:
 @app.get("/api/saude")
 async def verificar_saude() -> dict:
     """Endpoint leve para verificar se o servidor local está ativo."""
-    return {"ok": True, "versao": "2.0.0"}
+    return {"ok": True, "versao": "2.1.0"}
 
 
 @app.get("/api/formatos")
@@ -264,6 +273,71 @@ async def converter_arquivo(
         salvar_historico(itens)
 
     return JSONResponse(status_code=200, content={"arquivo": registro})
+
+
+@app.post("/api/converter-rapido")
+async def converter_rapido(
+    file: UploadFile = File(...),
+    incluir_quebra_pagina: bool = Form(False),
+    limpar_texto: bool = Form(True),
+) -> JSONResponse:
+    """
+    Endpoint otimizado para a extensão de navegador: converte o documento e
+    retorna o Markdown diretamente em uma única resposta JSON.
+    """
+    nome_original = file.filename or "documento"
+    ext = Path(nome_original).suffix.lower()
+    if ext not in EXTENSOES_SUPORTADAS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Formato '{ext or 'sem extensão'}' não suportado.",
+        )
+
+    conteudo_arquivo = await file.read()
+    if not conteudo_arquivo:
+        raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
+
+    if ext == ".pdf" and not conteudo_arquivo.lstrip()[:5].startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"O arquivo '{nome_original}' não parece ser um PDF válido.",
+        )
+
+    fd_tmp, caminho_tmp_str = tempfile.mkstemp(suffix=ext, prefix="ext_in_")
+    caminho_tmp = Path(caminho_tmp_str)
+    try:
+        with os.fdopen(fd_tmp, "wb") as f_tmp:
+            f_tmp.write(conteudo_arquivo)
+
+        resultado = await asyncio.to_thread(
+            converter_documento_para_md,
+            caminho_tmp,
+            None,
+            False,
+            incluir_quebra_pagina,
+            limpar_texto,
+        )
+    except Exception as erro:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Falha ao converter '{nome_original}': {erro}",
+        ) from erro
+    finally:
+        caminho_tmp.unlink(missing_ok=True)
+
+    nome_md = f"{sanitizar_nome_arquivo(nome_original)}.md"
+    return JSONResponse(
+        status_code=200,
+        content={
+            "nome_md": nome_md,
+            "tipo_documento": resultado.tipo_documento,
+            "num_paginas": resultado.num_paginas,
+            "rotulo_unidade": resultado.rotulo_unidade,
+            "num_palavras": resultado.num_palavras,
+            "tempo_segundos": resultado.tempo_segundos,
+            "markdown": resultado.markdown,
+        },
+    )
 
 
 @app.get("/api/arquivos/{item_id}/conteudo")

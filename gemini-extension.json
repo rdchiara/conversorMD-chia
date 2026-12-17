@@ -1,0 +1,11 @@
+{
+  "name": "conversor-md",
+  "version": "2.1.0",
+  "description": "Local offline document-to-Markdown converter (PDF, DOCX, XLSX, PPTX, ODT, CSV, HTML, IPYNB, etc.) via MCP.",
+  "mcpServers": {
+    "conversor-md": {
+      "command": "${extensionPath}/.venv/bin/python",
+      "args": ["${extensionPath}/mcp_server.py"]
+    }
+  }
+}

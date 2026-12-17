@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Conversor para Markdown — Gemini, Claude & ChatGPT",
+  "short_name": "Conversor MD",
+  "version": "1.0.0",
+  "description": "Converta DOCX, XLSX, PPTX, PDF, ODT, CSV e HTML em Markdown 100% local e insira direto no Gemini, Claude ou ChatGPT.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Conversor para Markdown",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "conversor-md@antigravity.local",
+      "strict_min_version": "113.0"
+    }
+  }
+}

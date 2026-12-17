@@ -89,9 +89,27 @@ jobs:
           name: ${{ matrix.artefato }}
           path: dist/${{ matrix.artefato }}
 
+  extension:
+    name: Empacotar Extensão (Chrome/Edge/Firefox)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Compactar extensão MV3
+        run: |
+          mkdir -p dist
+          cd extension && zip -r ../dist/conversor-md-extensao.zip .
+
+      - name: Enviar artefato da extensão
+        uses: actions/upload-artifact@v4
+        with:
+          name: conversor-md-extensao
+          path: dist/conversor-md-extensao.zip
+
   release:
     name: Publicar GitHub Release
-    needs: build
+    needs: [build, extension]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

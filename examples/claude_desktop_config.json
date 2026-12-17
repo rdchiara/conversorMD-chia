@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "conversor-md": {
+      "command": "/CAMINHO/PARA/ConversorMD",
+      "args": ["--mcp"]
+    }
+  }
+}

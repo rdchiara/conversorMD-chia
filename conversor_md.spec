@@ -37,6 +37,7 @@ for pacote in [
     "markitdown",
     "magika",
     "onnxruntime",
+    "mcp",
 ]:
     p_datas, p_binaries, p_hidden = collect_all(pacote)
     datas += p_datas

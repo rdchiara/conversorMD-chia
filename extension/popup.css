@@ -1,0 +1,231 @@
+/* Estilos do popup da extensão Conversor para Markdown */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  width: 380px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #0f172a;
+  color: #f1f5f9;
+  padding: 14px;
+}
+
+.oculto {
+  display: none !important;
+}
+
+.topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.titulo-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topo h1 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.status-motor {
+  display: inline-block;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.status-motor.local {
+  color: #4ade80;
+}
+
+.status-motor.navegador {
+  color: #38bdf8;
+}
+
+.btn-mini {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-mini:hover {
+  background: #334155;
+}
+
+.zona-drop {
+  border: 2px dashed #334155;
+  border-radius: 12px;
+  background: #162033;
+  padding: 22px 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.zona-drop:hover,
+.zona-drop.arrastando {
+  border-color: #6366f1;
+  background: rgba(99, 102, 241, 0.12);
+}
+
+.drop-icone {
+  font-size: 1.8rem;
+  margin-bottom: 6px;
+}
+
+.drop-titulo {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 3px;
+}
+
+.drop-sub {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.opcoes {
+  margin-top: 10px;
+}
+
+.chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.chk input {
+  accent-color: #6366f1;
+}
+
+.chk code {
+  background: #1e293b;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.mensagem {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  background: #1e293b;
+  border: 1px solid #334155;
+}
+
+.mensagem.erro {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.mensagem.sucesso {
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.resultado {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.res-cabecalho {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.res-cabecalho strong {
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.res-meta {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.res-texto {
+  width: 100%;
+  height: 165px;
+  resize: vertical;
+  background: #162033;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 9px;
+  padding: 9px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.btn {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-primario {
+  width: 100%;
+  background: #6366f1;
+  color: #ffffff;
+}
+
+.btn-primario:hover {
+  background: #4f46e5;
+}
+
+.acoes-secundarias {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+}
+
+.btn-secundario {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+.btn-secundario:hover {
+  background: #273549;
+}
+
+.rodape {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #1e293b;
+  text-align: center;
+  font-size: 0.7rem;
+  color: #64748b;
+}

@@ -209,7 +209,18 @@ def main() -> None:
         default=os.environ.get("CONVERSOR_MD_NO_BROWSER", "").lower() in {"1", "true", "yes"},
         help="Não abre o navegador automaticamente ao iniciar",
     )
+    parser.add_argument(
+        "--mcp",
+        action="store_true",
+        help="Executa como servidor MCP (stdio) para Claude, Gemini CLI, Antigravity e outros agentes",
+    )
     args = parser.parse_args()
+
+    if args.mcp:
+        from mcp_server import executar_servidor_mcp
+
+        executar_servidor_mcp()
+        return
 
     # Evita duplicar instâncias quando o usuário clica no ícone mais de uma vez
     if servidor_ja_ativo(args.port):

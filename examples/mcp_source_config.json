@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "conversor-md": {
+      "command": "/CAMINHO/PARA/conversorMD/.venv/bin/python",
+      "args": ["/CAMINHO/PARA/conversorMD/mcp_server.py"]
+    }
+  }
+}

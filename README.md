@@ -112,6 +112,44 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
+### Extensão de Navegador (Gemini, Claude.ai e ChatGPT)
+
+A pasta [`extension/`](./extension) contém uma extensão **Manifest V3** pronta para **Chrome Web Store**, **Microsoft Edge Add-ons** e **Firefox Add-ons**:
+
+- **Modo híbrido:** funciona sozinha no navegador (offline, sem instalar o app) para `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML` e `TXT`. Se o executável `ConversorMD` estiver rodando em segundo plano, ela se conecta automaticamente a ele para liberar `PDF` com alta fidelidade (`pymupdf4llm`) e formatos legados.
+- **Inserção direta no chat:** clique em **Inserir no chat atual** para preencher automaticamente a caixa de mensagem do **Google Gemini**, **Claude.ai**, **ChatGPT** e outros chats de IA.
+- **Privacidade:** zero telemetria e zero envio externo — veja [PRIVACY.md](./PRIVACY.md) (pronto para informar como URL de Política de Privacidade na Chrome Web Store).
+
+**Testar localmente no Chrome/Brave/Edge:** abra `chrome://extensions`, ative o *Modo do desenvolvedor*, clique em *Carregar sem compactação* e selecione a pasta `extension/`.
+
+**Gerar o `.zip` para publicar na Chrome Web Store / Edge / Firefox:**
+
+```bash
+./build_extensao.sh
+# Gera dist/conversor-md-extensao.zip pronto para upload na loja
+```
+
+### Integração via MCP / Plugin (Claude Desktop, Claude Code, Gemini CLI, Antigravity, Cursor e VS Code)
+
+O projeto inclui um servidor **MCP (Model Context Protocol)** em [`mcp_server.py`](./mcp_server.py) (e embutido no executável via `ConversorMD --mcp`), além de manifestos prontos em [`plugin/`](./plugin) (Antigravity) e [`gemini-extension.json`](./gemini-extension.json) (Gemini CLI).
+
+**Usando o executável standalone (sem precisar de Python):**
+
+```json
+{
+  "mcpServers": {
+    "conversor-md": {
+      "command": "/CAMINHO/PARA/ConversorMD",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+**Ou usando pelo código-fonte (`.venv`):** veja exemplos em [`examples/claude_desktop_config.json`](./examples/claude_desktop_config.json) e [`examples/mcp_source_config.json`](./examples/mcp_source_config.json).
+
+Ferramentas expostas para a IA: `converter_documento`, `converter_pasta` e `listar_formatos_suportados`.
+
 ### Licença (Português)
 
 Distribuído sob a **Licença MIT** (veja [LICENSE](./LICENSE), com o texto oficial em inglês e tradução em português). Você é livre para usar, copiar, modificar e distribuir este software gratuitamente, mantendo o aviso de licença. O software é fornecido **"como está"**, sem garantias e sem responsabilidade dos autores por eventuais danos.
@@ -223,6 +261,44 @@ This repository includes [`.github/workflows/build-executables.yml`](./.github/w
 git tag v2.0.0
 git push origin v2.0.0
 ```
+
+### Browser Extension (Gemini, Claude.ai & ChatGPT)
+
+The [`extension/`](./extension) folder ships a **Manifest V3** browser extension ready for **Chrome Web Store**, **Microsoft Edge Add-ons**, and **Firefox Add-ons**:
+
+- **Hybrid engine:** works completely standalone in the browser (offline, no desktop app needed) for `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML`, and `TXT`. When your local `ConversorMD` app is running, it automatically upgrades to the local engine for high-fidelity `PDF` (`pymupdf4llm`) and legacy Office formats.
+- **One-click chat injection:** click **Inserir no chat atual** to insert the converted Markdown directly into **Google Gemini**, **Claude.ai**, **ChatGPT**, or any focused prompt input.
+- **Privacy:** zero tracking, zero remote servers — see [PRIVACY.md](./PRIVACY.md) (ready to use as your Chrome Web Store Privacy Policy URL).
+
+**Load locally in Chrome/Brave/Edge:** open `chrome://extensions`, enable *Developer mode*, click *Load unpacked*, and select the `extension/` folder.
+
+**Build the store-ready `.zip` package:**
+
+```bash
+./build_extensao.sh
+# Outputs dist/conversor-md-extensao.zip ready for Chrome Web Store / Edge / Firefox upload
+```
+
+### MCP Server & Agent Plugins (Claude Desktop, Claude Code, Gemini CLI, Antigravity, Cursor & VS Code)
+
+This repository includes a **Model Context Protocol (MCP)** server in [`mcp_server.py`](./mcp_server.py) (also bundled inside the standalone executable via `ConversorMD --mcp`), plus ready-to-use manifests in [`plugin/`](./plugin) (Antigravity) and [`gemini-extension.json`](./gemini-extension.json) (Gemini CLI).
+
+**Using the standalone executable (no Python required):**
+
+```json
+{
+  "mcpServers": {
+    "conversor-md": {
+      "command": "/PATH/TO/ConversorMD",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+**Or from source (`.venv`):** see [`examples/claude_desktop_config.json`](./examples/claude_desktop_config.json) and [`examples/mcp_source_config.json`](./examples/mcp_source_config.json).
+
+Exposed MCP tools: `converter_documento`, `converter_pasta`, and `listar_formatos_suportados`.
 
 ### Project Structure
 
