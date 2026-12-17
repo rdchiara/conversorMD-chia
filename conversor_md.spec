@@ -4,7 +4,7 @@ Receita PyInstaller (--onefile) para gerar o executável standalone do
 Conversor de Documentos -> Markdown no Linux, Windows e macOS.
 """
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 datas = [
     ("static", "static"),
@@ -27,6 +27,12 @@ hiddenimports = [
     "tabulate",
     "olefile",
     "xlrd",
+    "defusedxml",
+    "mcp_server",
+    "mcp.server.mcpserver",
+    "mcp.server.stdio",
+    "mcp.types",
+    "mcp_types",
 ]
 
 # Coleta pacotes com dados internos, modelos ONNX ou bibliotecas nativas
@@ -37,12 +43,18 @@ for pacote in [
     "markitdown",
     "magika",
     "onnxruntime",
-    "mcp",
 ]:
     p_datas, p_binaries, p_hidden = collect_all(pacote)
     datas += p_datas
     binaries += p_binaries
     hiddenimports += p_hidden
+
+# Coleta submódulos do SDK MCP ignorando mcp.cli (que exige typer) e fastmcp legado
+datas += collect_data_files("mcp")
+hiddenimports += collect_submodules(
+    "mcp",
+    filter=lambda name: not name.startswith("mcp.cli") and name != "mcp.server.fastmcp",
+)
 
 # Coleta submódulos dinâmicos de leitura Office/OpenDocument
 for pacote in ["openpyxl", "pptx", "mammoth", "odf", "bs4", "markdownify", "uvicorn"]:
@@ -57,7 +69,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "scipy", "pytest"],
+    excludes=["tkinter", "matplotlib", "scipy", "pytest", "mcp.cli"],
     noarchive=False,
     optimize=0,
 )
