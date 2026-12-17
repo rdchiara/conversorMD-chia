@@ -2,6 +2,7 @@
 pymupdf4llm>=0.0.17
 markitdown[docx,pptx,xlsx,xls,outlook]>=0.1.0
 odfpy>=1.4.1
+defusedxml>=0.7.1
 fastapi>=0.115.0
 uvicorn>=0.32.0
 python-multipart>=0.0.12

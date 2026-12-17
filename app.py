@@ -1,7 +1,8 @@
 """
-Servidor local (FastAPI) do aplicativo Conversor PDF -> Markdown.
-Gerencia uploads, conversão assíncrona, histórico persistente em disco
-e downloads individuais ou em lote (.zip).
+Servidor local (FastAPI) do aplicativo Conversor de Documentos -> Markdown.
+Gerencia uploads com limite de tamanho, conversão assíncrona, histórico
+persistente em disco, downloads individuais ou em lote (.zip) e proteções
+contra DNS Rebinding, CSRF e acesso indevido de origens externas.
 """
 
 from __future__ import annotations
@@ -23,8 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -36,6 +36,16 @@ MODO_EMPACOTADO = bool(getattr(sys, "frozen", False))
 RECURSOS_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 BASE_DIR = Path(sys.executable).resolve().parent if MODO_EMPACOTADO else Path(__file__).resolve().parent
 STATIC_DIR = RECURSOS_DIR / "static"
+
+# Limite padrão de upload: 100 MB (ajustável via CONVERSOR_MD_MAX_MB)
+MAX_UPLOAD_MB = max(1, int(os.environ.get("CONVERSOR_MD_MAX_MB", "100")))
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# Padrões de validação de segurança (anti-DNS Rebinding e CORS restrito)
+_HOST_LOCAL_RE = re.compile(r"^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$", re.IGNORECASE)
+_ORIGEM_LOCAL_RE = re.compile(r"^http://(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$", re.IGNORECASE)
+_ORIGEM_EXTENSAO_RE = re.compile(r"^(chrome-extension|moz-extension)://[a-z0-9_-]+$", re.IGNORECASE)
+_ROTAS_EXTENSAO_PERMITIDAS = {"/api/saude", "/api/converter-rapido"}
 
 
 def resolver_diretorio_dados() -> Path:
@@ -69,18 +79,84 @@ HISTORICO_PATH = DATA_DIR / "historico.json"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONVERTIDOS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Trava para evitar escrita simultânea no histórico quando vários PDFs chegam juntos
+# Trava para evitar escrita simultânea no histórico quando vários documentos chegam juntos
 _historico_lock = threading.Lock()
 
 app = FastAPI(title="Conversor de Documentos para Markdown", version="2.1.0")
-# Permite apenas chamadas locais e da extensão de navegador (Chrome/Edge/Firefox)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=r"^(chrome-extension|moz-extension)://.*$|^http://(127\.0\.0\.1|localhost)(:\d+)?$",
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+
+
+@app.middleware("http")
+async def middleware_seguranca(request: Request, call_next):
+    """
+    Camada de segurança para servidor local:
+    1. Valida cabeçalho Host (bloqueia DNS Rebinding).
+    2. Valida Origin e restringe extensões de navegador apenas a /api/saude e /api/converter-rapido.
+    3. Exige cabeçalho X-Conversor-Req: 1 em rotas mutáveis POST/DELETE (bloqueia CSRF no-cors).
+    4. Adiciona cabeçalhos defensivos (CSP, X-Frame-Options, nosniff).
+    """
+    host = (request.headers.get("host") or "").strip()
+    if host and not _HOST_LOCAL_RE.fullmatch(host):
+        return JSONResponse(status_code=403, content={"detail": "Host não autorizado."})
+
+    origem = (request.headers.get("origin") or "").strip()
+    caminho = request.url.path
+    metodo = request.method.upper()
+
+    eh_origem_local = bool(origem and _ORIGEM_LOCAL_RE.fullmatch(origem))
+    eh_origem_ext = bool(origem and _ORIGEM_EXTENSAO_RE.fullmatch(origem))
+
+    if origem:
+        if eh_origem_ext:
+            # Extensões só podem acessar saúde e conversão rápida (nunca o histórico privado!)
+            if caminho not in _ROTAS_EXTENSAO_PERMITIDAS:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Rota não autorizada para extensões de navegador."},
+                )
+        elif not eh_origem_local:
+            return JSONResponse(status_code=403, content={"detail": "Origem externa bloqueada."})
+
+    # Responde preflight CORS apenas para origens e rotas autorizadas
+    if metodo == "OPTIONS":
+        resp_opt = Response(status_code=204)
+        if eh_origem_local or (eh_origem_ext and caminho in _ROTAS_EXTENSAO_PERMITIDAS):
+            resp_opt.headers["Access-Control-Allow-Origin"] = origem
+            resp_opt.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+            resp_opt.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Conversor-Req"
+            resp_opt.headers["Vary"] = "Origin"
+        return resp_opt
+
+    # Bloqueia CSRF via simple requests (ex: fetch mode='no-cors' ou <form> de outro site)
+    if metodo in {"POST", "DELETE", "PUT", "PATCH"}:
+        if request.headers.get("x-conversor-req") != "1":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Cabeçalho de segurança X-Conversor-Req ausente."},
+            )
+
+    resposta = await call_next(request)
+
+    if eh_origem_local or (eh_origem_ext and caminho in _ROTAS_EXTENSAO_PERMITIDAS):
+        resposta.headers["Access-Control-Allow-Origin"] = origem
+        resposta.headers["Vary"] = "Origin"
+
+    # Cabeçalhos defensivos padrão
+    resposta.headers["X-Content-Type-Options"] = "nosniff"
+    resposta.headers["X-Frame-Options"] = "DENY"
+    resposta.headers["Referrer-Policy"] = "no-referrer"
+    if caminho == "/" or caminho.startswith("/static/"):
+        resposta.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; "
+            "object-src 'none'; "
+            "base-uri 'none'; "
+            "frame-ancestors 'none'"
+        )
+    return resposta
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -95,18 +171,35 @@ def sanitizar_nome_arquivo(nome: str) -> str:
     nome_limpo = Path(nome).stem.strip()
     nome_limpo = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", nome_limpo)
     nome_limpo = re.sub(r"\s+", " ", nome_limpo).strip(" .")
-    return nome_limpo or "documento"
+    return nome_limpo[:180] or "documento"
 
 
 def header_content_disposition(nome_arquivo: str) -> str:
-    """Monta cabeçalho Content-Disposition compatível com acentos (RFC 5987)."""
-    ascii_fallback = nome_arquivo.encode("ascii", "ignore").decode("ascii").strip()
+    """Monta cabeçalho Content-Disposition seguro contra injeção CRLF e compatível com UTF-8."""
+    nome_seguro = re.sub(r"[\r\n\x00]", "", nome_arquivo)
+    ascii_fallback = nome_seguro.encode("ascii", "ignore").decode("ascii").strip()
     if not ascii_fallback or ascii_fallback.startswith("."):
-        ext = Path(nome_arquivo).suffix or ".md"
+        ext = Path(nome_seguro).suffix or ".md"
         ascii_fallback = f"documento{ext}"
-    ascii_fallback = ascii_fallback.replace('"', "")
-    utf8_encoded = quote(nome_arquivo)
+    ascii_fallback = ascii_fallback.replace('"', "").replace("\\", "")
+    utf8_encoded = quote(nome_seguro)
     return f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{utf8_encoded}"
+
+
+async def ler_upload_com_limite(file: UploadFile) -> bytes:
+    """Lê o upload em blocos e interrompe com HTTP 413 caso exceda MAX_UPLOAD_BYTES."""
+    buffer = bytearray()
+    while True:
+        bloco = await file.read(1024 * 1024)
+        if not bloco:
+            break
+        buffer.extend(bloco)
+        if len(buffer) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Arquivo excede o limite máximo permitido de {MAX_UPLOAD_MB} MB.",
+            )
+    return bytes(buffer)
 
 
 def carregar_historico() -> list[dict]:
@@ -122,8 +215,14 @@ def carregar_historico() -> list[dict]:
 
     validos = []
     for item in dados:
+        if not isinstance(item, dict):
+            continue
         item_id = item.get("id")
-        if item_id and (CONVERTIDOS_DIR / item_id / "resultado.md").exists():
+        if (
+            isinstance(item_id, str)
+            and re.fullmatch(r"[a-f0-9-]{8,36}", item_id)
+            and (CONVERTIDOS_DIR / item_id / "resultado.md").exists()
+        ):
             validos.append(item)
     return validos
 
@@ -137,7 +236,6 @@ def salvar_historico(itens: list[dict]) -> None:
 
 def obter_item_ou_404(item_id: str) -> dict:
     """Busca um item pelo ID no histórico ou lança HTTP 404."""
-    # Valida formato básico para impedir path traversal
     if not re.fullmatch(r"[a-f0-9-]{8,36}", item_id):
         raise HTTPException(status_code=400, detail="Identificador de arquivo inválido.")
 
@@ -183,18 +281,15 @@ async def converter_arquivo(
     limpar_texto: bool = Form(True),
 ) -> JSONResponse:
     """Recebe um documento suportado via upload, converte para Markdown e armazena no histórico local."""
-    nome_original = file.filename or "documento"
+    nome_original = Path(file.filename or "documento").name
     ext = Path(nome_original).suffix.lower()
     if ext not in EXTENSOES_SUPORTADAS:
         raise HTTPException(
             status_code=400,
-            detail=(
-                f"O formato '{ext or 'sem extensão'}' do arquivo '{nome_original}' não é suportado. "
-                f"Formatos aceitos: {', '.join(EXTENSOES_SUPORTADAS)}"
-            ),
+            detail=f"O formato '{ext or 'sem extensão'}' do arquivo '{nome_original}' não é suportado.",
         )
 
-    conteudo_arquivo = await file.read()
+    conteudo_arquivo = await ler_upload_com_limite(file)
     if not conteudo_arquivo:
         raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
 
@@ -210,7 +305,6 @@ async def converter_arquivo(
     pasta_item.mkdir(parents=True, exist_ok=True)
     pasta_imagens = pasta_item / "imagens" if extrair_imagens else None
 
-    # Salva o arquivo temporariamente preservando a extensão original
     fd_tmp, caminho_tmp_str = tempfile.mkstemp(suffix=ext, prefix="doc_in_")
     caminho_tmp = Path(caminho_tmp_str)
     try:
@@ -225,20 +319,21 @@ async def converter_arquivo(
             incluir_quebra_pagina,
             limpar_texto,
         )
+    except ValueError as erro_validacao:
+        shutil.rmtree(pasta_item, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=str(erro_validacao)) from erro_validacao
     except Exception as erro:
         shutil.rmtree(pasta_item, ignore_errors=True)
         raise HTTPException(
             status_code=500,
-            detail=f"Falha ao converter '{nome_original}': {erro}",
+            detail=f"Não foi possível converter '{nome_original}'. Verifique se o arquivo não está corrompido ou protegido por senha.",
         ) from erro
     finally:
         caminho_tmp.unlink(missing_ok=True)
 
-    # Grava o arquivo Markdown convertido
     caminho_md = pasta_item / "resultado.md"
     caminho_md.write_text(resultado.markdown, encoding="utf-8")
 
-    # Remove pasta de imagens se nenhuma imagem foi extraída
     if pasta_imagens and pasta_imagens.exists() and resultado.num_imagens == 0:
         shutil.rmtree(pasta_imagens, ignore_errors=True)
 
@@ -282,10 +377,10 @@ async def converter_rapido(
     limpar_texto: bool = Form(True),
 ) -> JSONResponse:
     """
-    Endpoint otimizado para a extensão de navegador: converte o documento e
-    retorna o Markdown diretamente em uma única resposta JSON.
+    Endpoint otimizado para a extensão de navegador: converte o documento sem
+    acessar o histórico local e retorna o Markdown diretamente em JSON.
     """
-    nome_original = file.filename or "documento"
+    nome_original = Path(file.filename or "documento").name
     ext = Path(nome_original).suffix.lower()
     if ext not in EXTENSOES_SUPORTADAS:
         raise HTTPException(
@@ -293,7 +388,7 @@ async def converter_rapido(
             detail=f"Formato '{ext or 'sem extensão'}' não suportado.",
         )
 
-    conteudo_arquivo = await file.read()
+    conteudo_arquivo = await ler_upload_com_limite(file)
     if not conteudo_arquivo:
         raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
 
@@ -317,10 +412,12 @@ async def converter_rapido(
             incluir_quebra_pagina,
             limpar_texto,
         )
+    except ValueError as erro_validacao:
+        raise HTTPException(status_code=400, detail=str(erro_validacao)) from erro_validacao
     except Exception as erro:
         raise HTTPException(
             status_code=500,
-            detail=f"Falha ao converter '{nome_original}': {erro}",
+            detail=f"Não foi possível converter '{nome_original}'. Verifique se o arquivo é válido.",
         ) from erro
     finally:
         caminho_tmp.unlink(missing_ok=True)
@@ -375,7 +472,7 @@ async def baixar_item_zip(item_id: str) -> StreamingResponse:
         zf.write(caminho_md, arcname=item["nome_md"])
         if pasta_imagens.exists():
             for arq_img in sorted(pasta_imagens.iterdir()):
-                if arq_img.is_file():
+                if arq_img.is_file() and not arq_img.is_symlink():
                     zf.write(arq_img, arcname=f"imagens/{arq_img.name}")
 
     buffer.seek(0)
@@ -412,17 +509,16 @@ async def baixar_lote_zip(req: LoteDownloadRequest) -> StreamingResponse:
             if not caminho_md.exists():
                 continue
 
-            nome_base = Path(item["nome_md"]).stem
+            nome_base = sanitizar_nome_arquivo(item["nome_md"])
             contagem = nomes_usados.get(nome_base, 0)
             nomes_usados[nome_base] = contagem + 1
             nome_unico = nome_base if contagem == 0 else f"{nome_base}_{contagem + 1}"
 
             pasta_imagens = pasta_item / "imagens"
             if pasta_imagens.exists() and any(pasta_imagens.iterdir()):
-                # Quando há imagens, agrupa em subpasta dedicada dentro do ZIP
                 zf.write(caminho_md, arcname=f"{nome_unico}/{nome_unico}.md")
                 for arq_img in sorted(pasta_imagens.iterdir()):
-                    if arq_img.is_file():
+                    if arq_img.is_file() and not arq_img.is_symlink():
                         zf.write(arq_img, arcname=f"{nome_unico}/imagens/{arq_img.name}")
             else:
                 zf.write(caminho_md, arcname=f"{nome_unico}.md")

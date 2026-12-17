@@ -7,6 +7,10 @@ set -euo pipefail
 PROJETO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON_BIN="$PROJETO_DIR/.venv/bin/python"
 PORTA="${CONVERSOR_MD_PORT:-8765}"
+if ! [[ "$PORTA" =~ ^[0-9]{1,5}$ ]] || [ "$PORTA" -lt 1 ] || [ "$PORTA" -gt 65535 ]; then
+  echo "Porta inválida: $PORTA" >&2
+  exit 1
+fi
 URL="http://127.0.0.1:${PORTA}"
 LOG_DIR="$PROJETO_DIR/data"
 LOG_ARQUIVO="$LOG_DIR/app.log"
@@ -14,7 +18,10 @@ LOG_ARQUIVO="$LOG_DIR/app.log"
 mkdir -p "$LOG_DIR"
 
 servidor_ativo() {
-  "$PYTHON_BIN" -c "import urllib.request; urllib.request.urlopen('${URL}/api/saude', timeout=1)" >/dev/null 2>&1
+  "$PYTHON_BIN" - "${URL}/api/saude" <<'PYEOF' >/dev/null 2>&1
+import sys, urllib.request
+urllib.request.urlopen(sys.argv[1], timeout=1)
+PYEOF
 }
 
 abrir_navegador_nova_janela() {

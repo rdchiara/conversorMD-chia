@@ -61,9 +61,15 @@ def converter_documento(
     pasta_imagens: Path | None = None
     destino_md: Path | None = None
     if salvar_em.strip():
-        destino_md = Path(salvar_em).expanduser().resolve()
+        destino_bruto = Path(salvar_em).expanduser()
+        if destino_bruto.is_symlink():
+            return "Erro: não é permitido gravar diretamente sobre links simbólicos."
+        destino_md = destino_bruto.resolve()
         if destino_md.is_dir():
             destino_md = destino_md / f"{origem.stem}.md"
+        elif destino_md.suffix.lower() != ".md":
+            # Impede sobrescrita acidental ou induzida de arquivos de configuração/scripts (ex: .bashrc)
+            return "Erro: o caminho informado em 'salvar_em' deve ser uma pasta ou um arquivo com extensão .md."
         destino_md.parent.mkdir(parents=True, exist_ok=True)
         if extrair_imagens:
             pasta_imagens = destino_md.parent / f"{destino_md.stem}_imagens"
@@ -134,13 +140,21 @@ def converter_pasta(
 
     padrao = origem.rglob("*") if recursivo else origem.glob("*")
     extensoes_set = set(EXTENSOES_SUPORTADAS)
-    candidatos = [
-        p
-        for p in sorted(padrao)
-        if p.is_file()
-        and p.suffix.lower() in extensoes_set
-        and destino_base not in p.parents
-    ]
+    candidatos = []
+    for p in sorted(padrao):
+        if p.is_symlink() or not p.is_file():
+            continue
+        if p.suffix.lower() not in extensoes_set:
+            continue
+        try:
+            resolvido = p.resolve()
+            if not resolvido.is_relative_to(origem):
+                continue
+        except OSError:
+            continue
+        if destino_base in p.parents:
+            continue
+        candidatos.append(p)
 
     if not candidatos:
         return f"Nenhum documento suportado encontrado em '{origem}'."

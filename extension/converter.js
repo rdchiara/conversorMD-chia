@@ -10,18 +10,46 @@
  * - PDF simples (extração básica de texto) com indicação automática para o motor local em PDFs complexos
  */
 
-// ---------------- Leitor ZIP nativo (sem bibliotecas externas) ----------------
+// ---------------- Leitor ZIP nativo com proteção anti-Zip Bomb ----------------
 
-async function inflarDeflateRaw(bytesComprimidos) {
+const MAX_ZIP_ENTRADAS = 500;
+const MAX_ZIP_ENTRADA_BYTES = 15 * 1024 * 1024; // 15 MB por arquivo interno
+const MAX_ZIP_TOTAL_BYTES = 30 * 1024 * 1024;   // 30 MB descompactados no total
+
+async function inflarDeflateRaw(bytesComprimidos, limiteBytes = MAX_ZIP_ENTRADA_BYTES) {
   const ds = new DecompressionStream("deflate-raw");
   const writer = ds.writable.getWriter();
   writer.write(bytesComprimidos);
   writer.close();
-  const buf = await new Response(ds.readable).arrayBuffer();
-  return new Uint8Array(buf);
+
+  const reader = ds.readable.getReader();
+  const blocos = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limiteBytes) {
+      await reader.cancel();
+      throw new Error("Arquivo excede o limite de descompressão segura (possível Zip Bomb).");
+    }
+    blocos.push(value);
+  }
+
+  const resultado = new Uint8Array(total);
+  let pos = 0;
+  for (const b of blocos) {
+    resultado.set(b, pos);
+    pos += b.byteLength;
+  }
+  return resultado;
 }
 
 async function extrairEntradasZip(arrayBuffer) {
+  if (arrayBuffer.byteLength > MAX_ZIP_TOTAL_BYTES) {
+    throw new Error("Arquivo muito grande para o modo navegador (máximo 30 MB).");
+  }
   const view = new DataView(arrayBuffer);
   const bytes = new Uint8Array(arrayBuffer);
 
@@ -39,34 +67,55 @@ async function extrairEntradasZip(arrayBuffer) {
   }
 
   const totalEntradas = view.getUint16(eocdOffset + 10, true);
+  if (totalEntradas > MAX_ZIP_ENTRADAS) {
+    throw new Error("Arquivo possui entradas internas demais para conversão segura no navegador.");
+  }
+
   let cdOffset = view.getUint32(eocdOffset + 16, true);
   const decodificador = new TextDecoder("utf-8");
   const arquivos = new Map();
+  let totalDescompactado = 0;
 
   for (let i = 0; i < totalEntradas; i++) {
-    if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    if (cdOffset + 46 > bytes.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
     const metodo = view.getUint16(cdOffset + 10, true);
     const tamComprimido = view.getUint32(cdOffset + 20, true);
+    const tamDescompactado = view.getUint32(cdOffset + 24, true);
     const tamNome = view.getUint16(cdOffset + 28, true);
     const tamExtra = view.getUint16(cdOffset + 30, true);
     const tamComentario = view.getUint16(cdOffset + 32, true);
     const localHeaderOffset = view.getUint32(cdOffset + 42, true);
 
+    if (cdOffset + 46 + tamNome > bytes.length) break;
     const nome = decodificador.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + tamNome));
     cdOffset += 46 + tamNome + tamExtra + tamComentario;
 
-    if (nome.endsWith("/")) continue;
+    if (nome.endsWith("/") || nome.includes("..")) continue;
+    if (tamDescompactado > MAX_ZIP_ENTRADA_BYTES) {
+      throw new Error("Entrada interna do documento excede o limite de segurança.");
+    }
 
-    // Lê cabeçalho local para achar início exato dos dados
+    // Lê cabeçalho local validando limites de buffer
+    if (localHeaderOffset + 30 > bytes.length) continue;
     const lTamNome = view.getUint16(localHeaderOffset + 26, true);
     const lTamExtra = view.getUint16(localHeaderOffset + 28, true);
     const dataInicio = localHeaderOffset + 30 + lTamNome + lTamExtra;
+    if (dataInicio + tamComprimido > bytes.length) continue;
     const fatia = bytes.subarray(dataInicio, dataInicio + tamComprimido);
 
+    let conteudo = null;
     if (metodo === 0) {
-      arquivos.set(nome, fatia);
+      conteudo = fatia;
     } else if (metodo === 8) {
-      arquivos.set(nome, await inflarDeflateRaw(fatia));
+      conteudo = await inflarDeflateRaw(fatia, MAX_ZIP_ENTRADA_BYTES);
+    }
+
+    if (conteudo) {
+      totalDescompactado += conteudo.byteLength;
+      if (totalDescompactado > MAX_ZIP_TOTAL_BYTES) {
+        throw new Error("Documento excede o limite total de descompressão segura.");
+      }
+      arquivos.set(nome, conteudo);
     }
   }
 

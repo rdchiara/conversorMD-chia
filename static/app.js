@@ -93,11 +93,12 @@ function formatarData(iso) {
 }
 
 function escaparHtml(str) {
-  return str
+  return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 /**
@@ -130,11 +131,18 @@ function renderizarMarkdownParaHtml(md) {
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
     s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    // Links simples http(s)
-    s = s.replace(
-      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-    );
+    // Links simples http(s) validados
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, rotulo, urlRaw) => {
+      try {
+        const u = new URL(urlRaw.replace(/&amp;/g, "&"));
+        if (u.protocol === "http:" || u.protocol === "https:") {
+          return `<a href="${escaparHtml(u.href)}" target="_blank" rel="noopener noreferrer">${rotulo}</a>`;
+        }
+      } catch {
+        // Ignora URL inválida
+      }
+      return rotulo;
+    });
     return s;
   };
 
@@ -368,6 +376,7 @@ async function enviarArquivos(fileList) {
     try {
       const resp = await fetch("/api/converter", {
         method: "POST",
+        headers: { "X-Conversor-Req": "1" },
         body: formData,
       });
       const dados = await resp.json();
@@ -475,7 +484,7 @@ async function baixarLote() {
     el.btnBaixarLote.disabled = true;
     const resp = await fetch("/api/download-lote", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Conversor-Req": "1" },
       body: JSON.stringify({ ids }),
     });
     if (!resp.ok) throw new Error("Falha ao gerar arquivo ZIP.");
@@ -499,7 +508,10 @@ async function baixarLote() {
 
 async function excluirItem(itemId, nome) {
   try {
-    const resp = await fetch(`/api/arquivos/${itemId}`, { method: "DELETE" });
+    const resp = await fetch(`/api/arquivos/${encodeURIComponent(itemId)}`, {
+      method: "DELETE",
+      headers: { "X-Conversor-Req": "1" },
+    });
     if (!resp.ok) throw new Error("Não foi possível excluir o arquivo.");
     estado.arquivos = estado.arquivos.filter((a) => a.id !== itemId);
     estado.selecionados.delete(itemId);
@@ -513,7 +525,10 @@ async function excluirItem(itemId, nome) {
 async function limparTodos() {
   if (!confirm("Remover todos os arquivos convertidos da lista?")) return;
   try {
-    const resp = await fetch("/api/arquivos", { method: "DELETE" });
+    const resp = await fetch("/api/arquivos", {
+      method: "DELETE",
+      headers: { "X-Conversor-Req": "1" },
+    });
     if (!resp.ok) throw new Error("Não foi possível limpar a lista.");
     estado.arquivos = [];
     estado.selecionados.clear();
@@ -576,12 +591,13 @@ function renderizarLista() {
     const marcado = estado.selecionados.has(arq.id);
 
     const badgeImg = arq.tem_imagens
-      ? `<span>🖼️ ${arq.num_imagens} img</span>`
+      ? `<span>🖼️ ${Number(arq.num_imagens) || 0} img</span>`
       : "";
     const tipoDoc = (arq.tipo_documento || "PDF").toUpperCase();
     const corTipo = classeCorTipo(tipoDoc);
-    const contagemHtml = formatarContagemUnidade(arq)
-      ? `<span>${formatarContagemUnidade(arq)}</span>`
+    const contagemTexto = formatarContagemUnidade(arq);
+    const contagemHtml = contagemTexto
+      ? `<span>${escaparHtml(contagemTexto)}</span>`
       : "";
 
     li.innerHTML = `
@@ -591,11 +607,11 @@ function renderizarLista() {
           <div class="arquivo-nome"><span class="tag-tipo ${corTipo}">${escaparHtml(tipoDoc)}</span>${escaparHtml(arq.nome_md)}</div>
           <div class="arquivo-meta">
             ${contagemHtml}
-            <span>📝 ${arq.num_palavras} palavras</span>
-            <span>💾 ${formatarTamanho(arq.tamanho_bytes)}</span>
+            <span>📝 ${Number(arq.num_palavras) || 0} palavras</span>
+            <span>💾 ${escaparHtml(formatarTamanho(Number(arq.tamanho_bytes) || 0))}</span>
             ${badgeImg}
-            <span>⏱ ${arq.tempo_segundos}s</span>
-            <span>🕒 ${formatarData(arq.criado_em)}</span>
+            <span>⏱ ${Number(arq.tempo_segundos) || 0}s</span>
+            <span>🕒 ${escaparHtml(formatarData(arq.criado_em))}</span>
           </div>
         </div>
       </div>
@@ -735,7 +751,10 @@ el.btnModalBaixar.addEventListener("click", () => {
 el.btnEncerrar.addEventListener("click", async () => {
   if (!confirm("Deseja encerrar o aplicativo Conversor de Documentos → Markdown?")) return;
   try {
-    await fetch("/api/encerrar", { method: "POST" });
+    await fetch("/api/encerrar", {
+      method: "POST",
+      headers: { "X-Conversor-Req": "1" },
+    });
     document.body.innerHTML = `
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;">
         <div class="card" style="max-width:440px;">

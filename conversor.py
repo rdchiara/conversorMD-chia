@@ -22,7 +22,14 @@ import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from xml.etree import ElementTree as ET
+
+from defusedxml import ElementTree as ET
+
+# Limites de segurança contra Zip Bomb ao inspecionar contêineres Office/ODF
+MAX_ZIP_XML_BYTES = 20 * 1024 * 1024        # 20 MB por XML interno
+MAX_ZIP_IMG_ARQUIVOS = 200                  # Máximo de imagens extraídas
+MAX_ZIP_IMG_UNIDADE_BYTES = 15 * 1024 * 1024  # 15 MB por imagem
+MAX_ZIP_IMG_TOTAL_BYTES = 50 * 1024 * 1024    # 50 MB somados de imagens
 
 import pymupdf
 import pymupdf4llm
@@ -200,13 +207,16 @@ def _converter_com_libreoffice(caminho: Path, formato_alvo: str, pasta_saida: Pa
         binario,
         f"-env:UserInstallation=file://{perfil_tmp}",
         "--headless",
+        "--nologo",
+        "--nodefault",
+        "--nofirststartwizard",
         "--norestore",
         "--nolockcheck",
         "--convert-to",
         formato_alvo,
         "--outdir",
         str(pasta_saida),
-        str(caminho),
+        str(caminho.resolve()),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90, check=False)
     esperado = pasta_saida / f"{caminho.stem}.{formato_alvo}"
@@ -220,10 +230,22 @@ def _converter_com_libreoffice(caminho: Path, formato_alvo: str, pasta_saida: Pa
     return esperado
 
 
+def _ler_entrada_zip_segura(zf: zipfile.ZipFile, nome: str, max_bytes: int) -> bytes:
+    """Lê uma entrada ZIP com proteção contra Zip Bomb (mesmo se o cabeçalho mentir o tamanho)."""
+    info = zf.getinfo(nome)
+    if info.file_size > max_bytes:
+        raise ValueError(f"Entrada '{nome}' excede o limite de segurança ({max_bytes // (1024 * 1024)} MB).")
+    with zf.open(info, "r") as stream:
+        dados = stream.read(max_bytes + 1)
+    if len(dados) > max_bytes:
+        raise ValueError(f"Entrada '{nome}' excede o limite de descompressão (possível Zip Bomb).")
+    return dados
+
+
 def _fallback_odf_xml(caminho: Path) -> str:
     """Fallback em Python puro para extrair texto de arquivos OpenDocument (.odt/.odp/.ods)."""
     with zipfile.ZipFile(caminho, "r") as zf:
-        xml_bytes = zf.read("content.xml")
+        xml_bytes = _ler_entrada_zip_segura(zf, "content.xml", MAX_ZIP_XML_BYTES)
     raiz = ET.fromstring(xml_bytes)
     paragrafos: list[str] = []
     for elem in raiz.iter():
@@ -263,7 +285,8 @@ def _contar_unidades_office(caminho: Path, ext: str) -> tuple[int, str]:
         if ext == ".docx":
             with zipfile.ZipFile(caminho, "r") as zf:
                 if "docProps/app.xml" in zf.namelist():
-                    raiz = ET.fromstring(zf.read("docProps/app.xml"))
+                    xml_bytes = _ler_entrada_zip_segura(zf, "docProps/app.xml", 2 * 1024 * 1024)
+                    raiz = ET.fromstring(xml_bytes)
                     for elem in raiz.iter():
                         if elem.tag.endswith("Pages") and elem.text and elem.text.isdigit():
                             qtd = int(elem.text)
@@ -274,23 +297,31 @@ def _contar_unidades_office(caminho: Path, ext: str) -> tuple[int, str]:
 
 
 def _extrair_imagens_office(caminho: Path, ext: str, pasta_imagens: Path) -> int:
-    """Extrai imagens embutidas de arquivos .docx ou .pptx quando o usuário solicitar."""
+    """Extrai imagens embutidas de arquivos .docx/.pptx/.xlsx com limites contra Zip Bomb e Path Traversal."""
     prefixos = {".docx": "word/media/", ".pptx": "ppt/media/", ".xlsx": "xl/media/"}
     prefixo = prefixos.get(ext)
     if not prefixo:
         return 0
     pasta_imagens.mkdir(parents=True, exist_ok=True)
     extraidas = 0
+    total_bytes = 0
     try:
         with zipfile.ZipFile(caminho, "r") as zf:
             for nome in sorted(zf.namelist()):
-                if nome.startswith(prefixo) and not nome.endswith("/"):
+                if extraidas >= MAX_ZIP_IMG_ARQUIVOS:
+                    break
+                if nome.startswith(prefixo) and not nome.endswith("/") and ".." not in Path(nome).parts:
                     nome_arq = Path(nome).name
-                    if nome_arq:
-                        (pasta_imagens / nome_arq).write_bytes(zf.read(nome))
-                        extraidas += 1
+                    if not nome_arq or nome_arq in {".", ".."}:
+                        continue
+                    dados = _ler_entrada_zip_segura(zf, nome, MAX_ZIP_IMG_UNIDADE_BYTES)
+                    if total_bytes + len(dados) > MAX_ZIP_IMG_TOTAL_BYTES:
+                        break
+                    total_bytes += len(dados)
+                    (pasta_imagens / nome_arq).write_bytes(dados)
+                    extraidas += 1
     except Exception:
-        return 0
+        return extraidas
     return extraidas
 
 

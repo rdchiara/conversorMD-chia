@@ -69,6 +69,7 @@ async function converterComMotorLocal(file) {
 
   const resp = await fetch(`${URL_LOCAL_PADRAO}/api/converter-rapido`, {
     method: "POST",
+    headers: { "X-Conversor-Req": "1" },
     body: formData,
   });
   const dados = await resp.json();
