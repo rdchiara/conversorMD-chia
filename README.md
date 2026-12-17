@@ -65,8 +65,8 @@ Esta é a forma recomendada para a maioria das pessoas. Você **não precisa** t
 **Linux / macOS:**
 
 ```bash
-git clone https://github.com/rdchiara/conversorMD.git
-cd conversorMD
+git clone https://github.com/rdchiara/conversorMD-chia.git
+cd conversorMD-chia
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -76,8 +76,8 @@ python launcher.py
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/rdchiara/conversorMD.git
-cd conversorMD
+git clone https://github.com/rdchiara/conversorMD-chia.git
+cd conversorMD-chia
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -215,8 +215,8 @@ Recommended for most users. **Python is not required.**
 **Linux / macOS:**
 
 ```bash
-git clone https://github.com/rdchiara/conversorMD.git
-cd conversorMD
+git clone https://github.com/rdchiara/conversorMD-chia.git
+cd conversorMD-chia
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -226,8 +226,8 @@ python launcher.py
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/rdchiara/conversorMD.git
-cd conversorMD
+git clone https://github.com/rdchiara/conversorMD-chia.git
+cd conversorMD-chia
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
