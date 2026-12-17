@@ -5,6 +5,8 @@
   "description": "Converte documentos locais (PDF, DOCX, XLSX, PPTX, ODT, ODS, CSV, HTML, IPYNB e mais) em Markdown limpo 100% offline via servidor MCP.",
   "logo": "assets/logo.svg",
   "author": "Antigravity & contribuidores",
+  "homepage": "https://github.com/rdchiara/conversorMD",
+  "repository": "https://github.com/rdchiara/conversorMD",
   "suggestedPrompts": [
     "Converta este PDF em Markdown e salve o arquivo .md na mesma pasta",
     "Converta esta planilha XLSX para Markdown e resuma os dados principais",

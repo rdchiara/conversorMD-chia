@@ -65,7 +65,7 @@ Esta é a forma recomendada para a maioria das pessoas. Você **não precisa** t
 **Linux / macOS:**
 
 ```bash
-git clone https://github.com/SEU-USUARIO/conversorMD.git
+git clone https://github.com/rdchiara/conversorMD.git
 cd conversorMD
 python3 -m venv .venv
 source .venv/bin/activate
@@ -76,7 +76,7 @@ python launcher.py
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/SEU-USUARIO/conversorMD.git
+git clone https://github.com/rdchiara/conversorMD.git
 cd conversorMD
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -215,7 +215,7 @@ Recommended for most users. **Python is not required.**
 **Linux / macOS:**
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/conversorMD.git
+git clone https://github.com/rdchiara/conversorMD.git
 cd conversorMD
 python3 -m venv .venv
 source .venv/bin/activate
@@ -226,7 +226,7 @@ python launcher.py
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/YOUR-USERNAME/conversorMD.git
+git clone https://github.com/rdchiara/conversorMD.git
 cd conversorMD
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
