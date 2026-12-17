@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversor de Documentos → Markdown</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Sobreposição global quando o usuário arrasta documentos para a janela -->
+  <div id="overlay-drop" class="overlay-drop oculto" aria-hidden="true">
+    <div class="overlay-card">
+      <div class="overlay-icone">📄</div>
+      <h2>Solte seus documentos aqui</h2>
+      <p>PDF, Word, Excel, PowerPoint, LibreOffice, CSV, HTML e mais</p>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Cabeçalho -->
+    <header class="cabecalho">
+      <div class="marca">
+        <div class="logo-box" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="32" height="32" fill="none">
+            <rect width="48" height="48" rx="12" fill="url(#gradLogo)" />
+            <path d="M14 14h12l8 8v12a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V16a2 2 0 0 1 2-2z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M26 14v8h8" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+            <text x="23" y="31" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">MD</text>
+            <defs>
+              <linearGradient id="gradLogo" x1="0" y1="0" x2="48" y2="48">
+                <stop stop-color="#6366f1"/>
+                <stop offset="1" stop-color="#0ea5e9"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1>Conversor de Documentos → Markdown</h1>
+          <p class="subtitulo">Arraste PDF, Word, Excel, PowerPoint e outros documentos, visualize e baixe quando quiser</p>
+        </div>
+      </div>
+
+      <div class="acoes-topo">
+        <button id="btn-tema" class="btn btn-secundario" title="Alternar tema claro/escuro" type="button">
+          ☀️ Tema claro
+        </button>
+        <button id="btn-encerrar" class="btn btn-perigo-suave" title="Encerrar o servidor local do aplicativo" type="button">
+          ⏻ Encerrar app
+        </button>
+      </div>
+    </header>
+
+    <!-- Área de upload / arrastar e soltar -->
+    <section class="card secao-upload">
+      <div id="zona-drop" class="zona-drop" role="button" tabindex="0" aria-label="Área para arrastar ou selecionar documentos">
+        <input
+          id="input-arquivos"
+          type="file"
+          accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.csv,.tsv,.html,.htm,.xml,.json,.yaml,.yml,.rtf,.epub,.ipynb,.txt,.md,.rst,.tex,.eml,.msg"
+          multiple
+          hidden
+        />
+        <div class="drop-icone" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="52" height="52" fill="none">
+            <rect x="8" y="10" width="48" height="44" rx="10" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4" opacity="0.55"/>
+            <path d="M32 41V22M32 22l-8 8M32 22l8 8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h2>Arraste e solte seus documentos aqui</h2>
+        <p class="drop-dica">Você pode soltar um ou vários arquivos de uma vez, ou clicar abaixo para procurar</p>
+        <div class="formatos-chips" aria-label="Formatos suportados">
+          <span class="chip chip-pdf">PDF</span>
+          <span class="chip chip-word">DOCX / DOC</span>
+          <span class="chip chip-excel">XLSX / XLS</span>
+          <span class="chip chip-ppt">PPTX / PPT</span>
+          <span class="chip chip-odf">ODT / ODS / ODP</span>
+          <span class="chip chip-dados">CSV / TSV / JSON</span>
+          <span class="chip chip-outros">HTML / RTF / EPUB / IPYNB / TXT</span>
+        </div>
+        <button id="btn-selecionar" class="btn btn-primario" type="button">
+          Selecionar documentos
+        </button>
+      </div>
+
+      <!-- Opções de conversão -->
+      <div class="opcoes-grid">
+        <label class="opcao-check" title="Insere separadores --- entre páginas (PDF/EPUB) ou slides (PPTX)">
+          <input type="checkbox" id="opt-quebra-pagina" />
+          <span>Separar páginas/slides com <code>---</code></span>
+        </label>
+        <label class="opcao-check" title="Extrai imagens embutidas (PDF, DOCX, PPTX, XLSX) e permite baixar tudo em .zip">
+          <input type="checkbox" id="opt-extrair-imagens" />
+          <span>Extrair imagens do documento</span>
+        </label>
+        <label class="opcao-check" title="Remove espaços extras no fim das linhas e excesso de linhas vazias">
+          <input type="checkbox" id="opt-limpar-texto" checked />
+          <span>Limpar espaçamentos extras</span>
+        </label>
+      </div>
+
+      <!-- Fila de processamento ativa -->
+      <div id="area-fila" class="area-fila oculto">
+        <div class="fila-cabecalho">
+          <span id="fila-titulo">Convertendo arquivos...</span>
+          <span id="fila-contador" class="badge"></span>
+        </div>
+        <ul id="lista-fila" class="lista-fila"></ul>
+      </div>
+    </section>
+
+    <!-- Biblioteca de arquivos convertidos -->
+    <section class="card secao-biblioteca">
+      <div class="biblioteca-topo">
+        <div class="biblioteca-titulo">
+          <h2>Arquivos convertidos</h2>
+          <span id="contador-arquivos" class="badge">0</span>
+        </div>
+
+        <div class="biblioteca-controles">
+          <input
+            id="campo-busca"
+            class="campo-busca"
+            type="search"
+            placeholder="Filtrar por nome..."
+            aria-label="Filtrar arquivos convertidos por nome"
+          />
+          <button id="btn-baixar-lote" class="btn btn-primario" type="button" disabled>
+            ⬇ Baixar todos (.zip)
+          </button>
+          <button id="btn-limpar-tudo" class="btn btn-secundario" type="button" disabled>
+            Limpar lista
+          </button>
+        </div>
+      </div>
+
+      <div id="barra-selecao" class="barra-selecao oculto">
+        <label class="check-selecionar-todos">
+          <input type="checkbox" id="check-todos" />
+          <span id="texto-selecao">Selecionar todos</span>
+        </label>
+        <span class="dica-persistencia">Seus arquivos ficam salvos localmente para baixar quando quiser.</span>
+      </div>
+
+      <div id="estado-vazio" class="estado-vazio">
+        <div class="vazio-icone">🗂️</div>
+        <p>Nenhum arquivo convertido ainda.</p>
+        <span>Arraste um documento acima — depois de convertido, ele ficará disponível aqui para visualizar ou baixar a qualquer momento.</span>
+      </div>
+
+      <ul id="lista-arquivos" class="lista-arquivos"></ul>
+    </section>
+  </div>
+
+  <!-- Modal de pré-visualização do Markdown -->
+  <div id="modal-previa" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <div class="modal-fundo" data-fechar-modal></div>
+    <div class="modal-conteudo">
+      <div class="modal-cabecalho">
+        <div>
+          <h3 id="modal-titulo">documento.md</h3>
+          <p id="modal-meta" class="modal-meta"></p>
+        </div>
+        <button class="btn-icone" data-fechar-modal title="Fechar prévia (Esc)" aria-label="Fechar prévia" type="button">✕</button>
+      </div>
+
+      <div class="modal-barra-acoes">
+        <div class="abas" role="tablist">
+          <button id="aba-formatada" class="aba ativa" role="tab" aria-selected="true" type="button">Prévia formatada</button>
+          <button id="aba-codigo" class="aba" role="tab" aria-selected="false" type="button">Código Markdown</button>
+        </div>
+        <div class="modal-botoes">
+          <button id="btn-modal-copiar" class="btn btn-secundario" type="button">📋 Copiar</button>
+          <button id="btn-modal-baixar" class="btn btn-primario" type="button">⬇ Baixar .md</button>
+        </div>
+      </div>
+
+      <div class="modal-corpo">
+        <article id="visao-formatada" class="markdown-preview"></article>
+        <pre id="visao-codigo" class="markdown-codigo oculto"><code id="texto-codigo"></code></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificações rápidas (toast) -->
+  <div id="container-toast" class="container-toast" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

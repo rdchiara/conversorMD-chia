@@ -1,0 +1,35 @@
+# Ambiente virtual Python
+.venv/
+venv/
+ENV/
+env/
+
+# Cache e arquivos compilados Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Dados locais, histórico de arquivos convertidos e logs
+data/
+*.log
+
+# Artefatos de build do PyInstaller (os executáveis devem ir na aba Releases do GitHub)
+build/
+dist/
+*.manifest
+
+# Arquivos temporários e de sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# Configurações locais de IDEs
+.vscode/
+.idea/

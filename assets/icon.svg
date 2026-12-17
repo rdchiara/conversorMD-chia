@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="55%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="folha" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo arredondado estilo ícone de app -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)"/>
+
+  <!-- Documento estilizado -->
+  <path d="M34 24h38l22 22v54a8 8 0 0 1-8 8H34a8 8 0 0 1-8-8V32a8 8 0 0 1 8-8z" fill="url(#folha)"/>
+  <!-- Dobra do canto -->
+  <path d="M72 24v16a6 6 0 0 0 6 6h16z" fill="#cbd5e1"/>
+
+  <!-- Faixa DOCS no topo do papel -->
+  <rect x="32" y="40" width="38" height="14" rx="4" fill="#6366f1"/>
+  <text x="51" y="50.5" text-anchor="middle" fill="#ffffff" font-family="DejaVu Sans, sans-serif" font-size="8.8" font-weight="bold">DOCS</text>
+
+  <!-- Seta de conversão -->
+  <path d="M64 60v13m0 0l-6-6m6 6l6-6" stroke="#4f46e5" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- Faixa MD destacada -->
+  <rect x="34" y="79" width="54" height="20" rx="6" fill="#0f172a"/>
+  <text x="61" y="93" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold">.MD</text>
+</svg>

@@ -1,0 +1,108 @@
+name: Gerar Executáveis
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Compilar (${{ matrix.os_label }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            os_label: linux
+            artefato: ConversorMD-linux
+            binario_origem: dist/ConversorMD
+          - runner: windows-latest
+            os_label: windows
+            artefato: ConversorMD-windows.exe
+            binario_origem: dist/ConversorMD.exe
+          - runner: macos-latest
+            os_label: macos
+            artefato: ConversorMD-macos
+            binario_origem: dist/ConversorMD
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependências e PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Compilar executável standalone (--onefile)
+        run: |
+          pyinstaller --clean --noconfirm conversor_md.spec
+
+      - name: Renomear executável com sufixo do sistema
+        shell: bash
+        run: |
+          mv "${{ matrix.binario_origem }}" "dist/${{ matrix.artefato }}"
+
+      - name: Teste rápido do executável (smoke test)
+        shell: bash
+        run: |
+          python -c "
+          import os, subprocess, time, urllib.request
+          exe = os.path.abspath('dist/${{ matrix.artefato }}')
+          env = os.environ.copy()
+          env['CONVERSOR_MD_PORT'] = '18799'
+          env['CONVERSOR_MD_NO_BROWSER'] = '1'
+          p = subprocess.Popen([exe, '--port', '18799', '--no-browser'], env=env)
+          try:
+              for _ in range(80):
+                  try:
+                      with urllib.request.urlopen('http://127.0.0.1:18799/api/saude', timeout=1) as r:
+                          if r.status == 200:
+                              print('Smoke test OK:', r.read().decode())
+                              break
+                  except Exception:
+                      time.sleep(0.5)
+              else:
+                  raise RuntimeError('Executável não respondeu em /api/saude')
+              req = urllib.request.Request('http://127.0.0.1:18799/api/encerrar', method='POST')
+              urllib.request.urlopen(req, timeout=5).read()
+              p.wait(timeout=10)
+          finally:
+              if p.poll() is None:
+                  p.terminate()
+          "
+
+      - name: Enviar artefato do build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artefato }}
+          path: dist/${{ matrix.artefato }}
+
+  release:
+    name: Publicar GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar executáveis compilados
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Criar ou atualizar Release com os executáveis
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
