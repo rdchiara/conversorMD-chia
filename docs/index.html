@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversor de Documentos para Markdown — 100% Local e Offline</title>
+  <meta
+    name="description"
+    content="Converta PDF, documentos de escritório, planilhas e apresentações em Markdown (.md) 100% offline — Extensão Chrome/Firefox, App Desktop e Servidor MCP."
+  />
+  <!-- Caso verifique pelo Google Search Console via meta tag, cole a tag aqui -->
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #162033;
+      --borda: #334155;
+      --texto: #f1f5f9;
+      --sec: #94a3b8;
+      --primaria: #6366f1;
+      --primaria-h: #4f46e5;
+      --destaque: #38bdf8;
+      --sucesso: #4ade80;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--texto);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    header {
+      text-align: center;
+      padding: 36px 20px 44px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--destaque);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+    .lead {
+      max-width: 680px;
+      margin: 0 auto 28px;
+      color: var(--sec);
+      font-size: 1.08rem;
+    }
+    .botoes {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: none;
+      color: var(--texto);
+      border: 1px solid var(--borda);
+      background: var(--card);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--primaria);
+      background: #1e293b;
+    }
+    .btn-primario {
+      background: var(--primaria);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .btn-primario:hover {
+      background: var(--primaria-h);
+      border-color: transparent;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--borda);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .card h2 {
+      font-size: 1.08rem;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+    .card p {
+      color: var(--sec);
+      font-size: 0.92rem;
+    }
+    .secao {
+      margin-top: 40px;
+    }
+    .secao > h2 {
+      font-size: 1.35rem;
+      margin-bottom: 14px;
+    }
+    .aviso {
+      margin-top: 36px;
+      padding: 18px 20px;
+      border-radius: 12px;
+      background: rgba(99, 102, 241, 0.1);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 22px;
+      border-top: 1px solid var(--borda);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.86rem;
+      color: var(--sec);
+    }
+    footer a {
+      color: var(--destaque);
+      text-decoration: none;
+    }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="badge">100% LOCAL • OFFLINE • CÓDIGO ABERTO (MIT)</span>
+      <h1>Conversor de Documentos para Markdown</h1>
+      <p class="lead">
+        Transforme arquivos PDF, documentos de escritório, planilhas e apresentações em
+        Markdown (<code>.md</code>) limpo — sem enviar nenhum arquivo para servidores externos.
+      </p>
+      <div class="botoes">
+        <a
+          class="btn btn-primario"
+          href="https://chromewebstore.google.com/detail/aebfconboacoecgebmgphmiiikcdojbo"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          🌐 Chrome Web Store (Chrome / Edge / Brave)
+        </a>
+        <a
+          class="btn"
+          href="https://addons.mozilla.org/pt-BR/firefox/addon/conversor-de-docs-para-md/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          🦊 Firefox Add-ons
+        </a>
+        <a
+          class="btn"
+          href="https://github.com/rdchiara/conversorMD-chia/releases"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          ⬇ App Desktop (Linux / Windows / macOS)
+        </a>
+        <a
+          class="btn"
+          href="https://github.com/rdchiara/conversorMD-chia"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          💻 GitHub
+        </a>
+      </div>
+    </header>
+
+    <section class="secao">
+      <h2>Três formas de usar, sempre offline</h2>
+      <div class="grid">
+        <article class="card">
+          <h2>🧩 Extensão de Navegador</h2>
+          <p>
+            Painel lateral fixo que converte arquivos PDF (via Mozilla PDF.js), documentos do
+            Office, LibreOffice, CSV, HTML e texto 100% offline — e anexa o arquivo <code>.md</code>
+            (e imagens opcionais) direto no Gemini, Claude ou ChatGPT.
+          </p>
+        </article>
+        <article class="card">
+          <h2>🖥️ Aplicativo Standalone</h2>
+          <p>
+            Executável único sem precisar instalar Python (Linux, Windows e macOS). Possui
+            arrastar-e-soltar em lote, pré-visualização, histórico local e exportação em
+            <code>.md</code> ou <code>.zip</code>.
+          </p>
+        </article>
+        <article class="card">
+          <h2>🤖 Servidor MCP para Agentes</h2>
+          <p>
+            Compatível com Claude Desktop, Claude Code, Gemini CLI, Antigravity, Cursor e VS Code
+            via protocolo MCP (<code>stdio</code>), permitindo que agentes convertam documentos ou
+            pastas inteiras localmente.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <div class="aviso">
+      <strong>Privacidade e transparência:</strong> nenhum documento ou dado pessoal é coletado,
+      rastreado ou enviado para servidores remotos. Projeto desenvolvido com o
+      <strong>Antigravity</strong> (Google DeepMind) e distribuído gratuitamente sob a
+      <strong>Licença MIT</strong> ("como está", sem garantias).
+    </div>
+
+    <footer>
+      <span>Conversor de Documentos para Markdown • Licença MIT</span>
+      <div>
+        <a href="./privacy.html">Política de Privacidade</a>
+        &nbsp;•&nbsp;
+        <a href="https://github.com/rdchiara/conversorMD-chia" target="_blank" rel="noopener noreferrer">Repositório</a>
+        &nbsp;•&nbsp;
+        <a href="https://github.com/rdchiara/conversorMD-chia/issues" target="_blank" rel="noopener noreferrer">Suporte / Issues</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
