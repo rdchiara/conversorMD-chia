@@ -82,7 +82,7 @@ CONVERTIDOS_DIR.mkdir(parents=True, exist_ok=True)
 # Trava para evitar escrita simultânea no histórico quando vários documentos chegam juntos
 _historico_lock = threading.Lock()
 
-app = FastAPI(title="Conversor de Documentos para Markdown", version="2.1.0")
+app = FastAPI(title="Conversor de Documentos para Markdown", version="2.2.0")
 
 
 @app.middleware("http")
@@ -258,7 +258,7 @@ async def pagina_inicial() -> FileResponse:
 @app.get("/api/saude")
 async def verificar_saude() -> dict:
     """Endpoint leve para verificar se o servidor local está ativo."""
-    return {"ok": True, "versao": "2.1.0"}
+    return {"ok": True, "versao": "2.2.0"}
 
 
 @app.get("/api/formatos")

@@ -96,16 +96,60 @@ jobs:
       - name: Baixar código do repositório
         uses: actions/checkout@v4
 
-      - name: Compactar extensão MV3
-        run: |
-          mkdir -p dist
-          cd extension && zip -r ../dist/conversor-md-extensao.zip .
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Enviar artefato da extensão
+      - name: Compactar extensões MV3 (Chrome/Edge e Firefox)
+        run: |
+          python - <<'PYEOF'
+          import copy, json, zipfile
+          from pathlib import Path
+          ext_dir = Path("extension")
+          out_dir = Path("dist")
+          out_dir.mkdir(exist_ok=True)
+          m_chrome = json.loads((ext_dir / "manifest.json").read_text(encoding="utf-8"))
+          m_ff = copy.deepcopy(m_chrome)
+          m_ff.pop("side_panel", None)
+          m_ff["permissions"] = [p for p in m_ff.get("permissions", []) if p != "sidePanel"]
+          m_ff["background"] = {"scripts": ["background_firefox.js"]}
+          m_ff["sidebar_action"] = {
+              "default_title": "Conversor para Markdown",
+              "default_panel": "popup.html",
+              "default_icon": {"32": "icons/icon32.png"},
+          }
+          m_ff["browser_specific_settings"] = {
+              "gecko": {
+                  "id": "conversor-md@rdchiara.github.io",
+                  "strict_min_version": "115.0",
+                  "data_collection_permissions": {"required": ["none"]},
+              }
+          }
+          for destino, manifest_dict, excl in [
+              (out_dir / "conversor-md-chrome-edge.zip", m_chrome, {"background_firefox.js"}),
+              (out_dir / "conversor-md-firefox.zip", m_ff, {"background.js"}),
+          ]:
+              with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as zf:
+                  for arq in sorted(ext_dir.rglob("*")):
+                      if not arq.is_file() or arq.name.startswith("."):
+                          continue
+                      rel = str(arq.relative_to(ext_dir))
+                      if rel in excl:
+                          continue
+                      if rel == "manifest.json":
+                          zf.writestr("manifest.json", json.dumps(manifest_dict, ensure_ascii=False, indent=2) + "\n")
+                      else:
+                          zf.write(arq, arcname=rel)
+          PYEOF
+
+      - name: Enviar artefatos da extensão
         uses: actions/upload-artifact@v4
         with:
-          name: conversor-md-extensao
-          path: dist/conversor-md-extensao.zip
+          name: conversor-md-extensoes
+          path: |
+            dist/conversor-md-chrome-edge.zip
+            dist/conversor-md-firefox.zip
 
   release:
     name: Publicar GitHub Release

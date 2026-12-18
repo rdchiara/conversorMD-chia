@@ -1,14 +1,319 @@
 /**
- * Conversor nativo em JavaScript puro (100% offline, zero dependências externas)
- * para a extensão de navegador Conversor para Markdown.
+ * Conversor nativo em JavaScript 100% offline para a extensão de navegador.
  *
- * Suporta no navegador:
+ * Suporta diretamente no navegador (sem nenhum aplicativo externo):
+ * - PDF (.pdf) via Mozilla PDF.js (vendor/pdf.min.mjs) com detecção de títulos e parágrafos
  * - Office moderno (.docx, .xlsx, .pptx) via leitor ZIP nativo (DecompressionStream) + DOMParser
  * - LibreOffice (.odt, .ods, .odp) via leitor ZIP + content.xml
  * - Planilhas de texto (.csv, .tsv) com detecção de separador
  * - Web, Notebooks e texto (.html, .htm, .ipynb, .json, .xml, .yaml, .yml, .txt, .md, .rst, .tex, .log)
- * - PDF simples (extração básica de texto) com indicação automática para o motor local em PDFs complexos
  */
+
+// ---------------- Conversor PDF offline via Mozilla PDF.js ----------------
+
+let _pdfjsCache = null;
+
+async function carregarPdfJs() {
+  if (_pdfjsCache) return _pdfjsCache;
+  const pdfjs = await import("./vendor/pdf.min.mjs");
+  const runtime = (typeof browser !== "undefined" ? browser : chrome).runtime;
+  pdfjs.GlobalWorkerOptions.workerSrc = runtime.getURL("vendor/pdf.worker.min.mjs");
+  _pdfjsCache = pdfjs;
+  return pdfjs;
+}
+
+const MAX_IMAGENS_EXTRACAO = 20;
+
+function mimePorExtensaoImagem(nome) {
+  const baixo = nome.toLowerCase();
+  if (baixo.endsWith(".png")) return "image/png";
+  if (baixo.endsWith(".jpg") || baixo.endsWith(".jpeg")) return "image/jpeg";
+  if (baixo.endsWith(".webp")) return "image/webp";
+  if (baixo.endsWith(".gif")) return "image/gif";
+  return null;
+}
+
+function extrairImagensDeZip(entradas, prefixos) {
+  const imagens = [];
+  for (const [caminho, bytes] of entradas.entries()) {
+    if (imagens.length >= MAX_IMAGENS_EXTRACAO) break;
+    if (!prefixos.some((pref) => caminho.startsWith(pref))) continue;
+    const nome = caminho.split("/").pop();
+    if (!nome) continue;
+    const mime = mimePorExtensaoImagem(nome);
+    if (!mime) continue;
+    imagens.push({ nome, mime, bytes });
+  }
+  return imagens;
+}
+
+async function objetoImagemPdfParaPngBytes(imgObj) {
+  if (!imgObj || !imgObj.width || !imgObj.height || !imgObj.data) return null;
+  // Ignora ícones/linhas minúsculas decorativas do layout do PDF
+  if (imgObj.width < 48 || imgObj.height < 48) return null;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = imgObj.width;
+  canvas.height = imgObj.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const totalPixels = imgObj.width * imgObj.height;
+  const rgba = new Uint8ClampedArray(totalPixels * 4);
+  const src = imgObj.data;
+
+  if (src.length === totalPixels * 4) {
+    rgba.set(src);
+  } else if (src.length === totalPixels * 3) {
+    for (let s = 0, d = 0; s < src.length; s += 3, d += 4) {
+      rgba[d] = src[s];
+      rgba[d + 1] = src[s + 1];
+      rgba[d + 2] = src[s + 2];
+      rgba[d + 3] = 255;
+    }
+  } else if (src.length === totalPixels) {
+    for (let s = 0, d = 0; s < src.length; s++, d += 4) {
+      rgba[d] = src[s];
+      rgba[d + 1] = src[s];
+      rgba[d + 2] = src[s];
+      rgba[d + 3] = 255;
+    }
+  } else {
+    return null;
+  }
+
+  ctx.putImageData(new ImageData(rgba, imgObj.width, imgObj.height), 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return null;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function extrairImagensPaginaPdf(pdfjs, pagina, numPag, limiteRestante) {
+  const imagens = [];
+  if (limiteRestante <= 0) return imagens;
+
+  const opList = await pagina.getOperatorList();
+  const OPS = pdfjs.OPS || {};
+  const vistos = new Set();
+
+  for (let i = 0; i < opList.fnArray.length && imagens.length < limiteRestante; i++) {
+    const fn = opList.fnArray[i];
+    if (fn === OPS.paintImageXObject || fn === OPS.paintJpegXObject) {
+      const nomeObj = opList.argsArray[i]?.[0];
+      if (!nomeObj || vistos.has(nomeObj)) continue;
+      vistos.add(nomeObj);
+      try {
+        const imgObj = await new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(null), 1500);
+          const pool = String(nomeObj).startsWith("g_") ? pagina.commonObjs : pagina.objs;
+          pool.get(nomeObj, (obj) => {
+            clearTimeout(timer);
+            resolve(obj);
+          });
+        });
+        const pngBytes = await objetoImagemPdfParaPngBytes(imgObj);
+        if (pngBytes) {
+          imagens.push({
+            nome: `pagina_${numPag}_img_${imagens.length + 1}.png`,
+            mime: "image/png",
+            bytes: pngBytes,
+          });
+        }
+      } catch {
+        // Ignora imagem individual ilegível sem interromper o PDF
+      }
+    } else if (fn === OPS.paintInlineImageXObject) {
+      try {
+        const imgObj = opList.argsArray[i]?.[0];
+        const pngBytes = await objetoImagemPdfParaPngBytes(imgObj);
+        if (pngBytes) {
+          imagens.push({
+            nome: `pagina_${numPag}_img_${imagens.length + 1}.png`,
+            mime: "image/png",
+            bytes: pngBytes,
+          });
+        }
+      } catch {
+        // Ignora imagem inline ilegível
+      }
+    }
+  }
+  return imagens;
+}
+
+async function converterPdfJs(arrayBuffer, incluirQuebraPagina = false, extrairImagens = false) {
+  const pdfjs = await carregarPdfJs();
+  const tarefa = pdfjs.getDocument({
+    data: new Uint8Array(arrayBuffer),
+    isEvalSupported: false,
+    useSystemFonts: true,
+  });
+  const pdf = await tarefa.promise;
+  const totalPaginas = pdf.numPages;
+
+  // Extrai linhas estruturadas de todas as páginas e coleta tamanhos de fonte para inferir títulos
+  const paginasLinhas = [];
+  const tamanhosFonte = [];
+  const imagensExtraidas = [];
+
+  for (let numPag = 1; numPag <= totalPaginas; numPag++) {
+    const pagina = await pdf.getPage(numPag);
+    const conteudo = await pagina.getTextContent();
+
+    if (extrairImagens && imagensExtraidas.length < MAX_IMAGENS_EXTRACAO) {
+      const imgsPag = await extrairImagensPaginaPdf(
+        pdfjs,
+        pagina,
+        numPag,
+        MAX_IMAGENS_EXTRACAO - imagensExtraidas.length
+      );
+      imagensExtraidas.push(...imgsPag);
+    }
+
+    const itens = [];
+    for (const item of conteudo.items) {
+      if (!item || typeof item.str !== "string") continue;
+      const texto = item.str.replace(/\u00a0/g, " ");
+      if (!texto.trim()) continue;
+      const t = item.transform || [12, 0, 0, 12, 0, 0];
+      const fontSize = Math.hypot(t[0], t[1]) || Math.abs(t[3]) || 12;
+      const x = t[4] || 0;
+      const y = t[5] || 0;
+      const largura = item.width || 0;
+      itens.push({ texto, x, y, largura, fontSize });
+      if (texto.trim().length >= 3) {
+        tamanhosFonte.push(Math.round(fontSize * 2) / 2);
+      }
+    }
+
+    // Ordena de cima para baixo (Y decrescente no sistema de coordenadas PDF) e esquerda para direita
+    itens.sort((a, b) => {
+      const tol = Math.max(2, Math.min(a.fontSize, b.fontSize) * 0.45);
+      if (Math.abs(a.y - b.y) > tol) return b.y - a.y;
+      return a.x - b.x;
+    });
+
+    // Agrupa itens na mesma linha visual
+    const linhas = [];
+    for (const it of itens) {
+      const ultima = linhas[linhas.length - 1];
+      const tol = Math.max(2.5, it.fontSize * 0.48);
+      if (ultima && Math.abs(ultima.y - it.y) <= tol) {
+        ultima.itens.push(it);
+        ultima.fontSizeMax = Math.max(ultima.fontSizeMax, it.fontSize);
+      } else {
+        linhas.push({ y: it.y, fontSizeMax: it.fontSize, itens: [it] });
+      }
+    }
+
+    const linhasTexto = [];
+    for (const linha of linhas) {
+      linha.itens.sort((a, b) => a.x - b.x);
+      let textoLinha = "";
+      let fimAnterior = null;
+      for (const it of linha.itens) {
+        if (fimAnterior !== null) {
+          const espaco = it.x - fimAnterior;
+          if (espaco > it.fontSize * 0.18 && !textoLinha.endsWith(" ") && !it.texto.startsWith(" ")) {
+            textoLinha += " ";
+          }
+        }
+        textoLinha += it.texto;
+        fimAnterior = it.x + it.largura;
+      }
+      const limpo = textoLinha.replace(/\s+/g, " ").trim();
+      if (limpo) {
+        linhasTexto.push({ y: linha.y, fontSize: linha.fontSizeMax, texto: limpo });
+      }
+    }
+
+    paginasLinhas.push(linhasTexto);
+  }
+
+  // Calcula tamanho mediano de fonte do corpo do texto
+  let fonteCorpo = 12;
+  if (tamanhosFonte.length > 0) {
+    tamanhosFonte.sort((a, b) => a - b);
+    fonteCorpo = tamanhosFonte[Math.floor(tamanhosFonte.length / 2)];
+  }
+
+  const paginasMd = [];
+  for (let pIdx = 0; pIdx < paginasLinhas.length; pIdx++) {
+    const linhas = paginasLinhas[pIdx];
+    const blocos = [];
+    let paragrafoAtual = [];
+    let yAnterior = null;
+    let fonteAnterior = fonteCorpo;
+
+    const descarregarParagrafo = () => {
+      if (!paragrafoAtual.length) return;
+      // Junta hifenizações no fim da linha (ex: "configu-\nração" -> "configuração")
+      let combinado = paragrafoAtual[0];
+      for (let i = 1; i < paragrafoAtual.length; i++) {
+        if (/[A-Za-zÀ-ÿ]-$/.test(combinado) && /^[a-zà-ÿ]/.test(paragrafoAtual[i])) {
+          combinado = combinado.slice(0, -1) + paragrafoAtual[i];
+        } else {
+          combinado += " " + paragrafoAtual[i];
+        }
+      }
+      blocos.push(combinado);
+      paragrafoAtual = [];
+    };
+
+    for (const linha of linhas) {
+      const ratio = linha.fontSize / (fonteCorpo || 12);
+      const ehTituloCurto = linha.texto.length <= 140 && !/[.;,]$/.test(linha.texto);
+
+      if (ratio >= 1.55 && ehTituloCurto) {
+        descarregarParagrafo();
+        blocos.push(`# ${linha.texto}`);
+      } else if (ratio >= 1.28 && ehTituloCurto) {
+        descarregarParagrafo();
+        blocos.push(`## ${linha.texto}`);
+      } else if (ratio >= 1.14 && ehTituloCurto && linha.texto.length <= 90) {
+        descarregarParagrafo();
+        blocos.push(`### ${linha.texto}`);
+      } else if (/^[•●▪▫–—-]\s+/.test(linha.texto)) {
+        descarregarParagrafo();
+        blocos.push("- " + linha.texto.replace(/^[•●▪▫–—-]\s+/, ""));
+      } else {
+        // Quebra parágrafo se o espaçamento vertical for bem maior que o normal da linha
+        if (yAnterior !== null && Math.abs(yAnterior - linha.y) > fonteAnterior * 1.65) {
+          descarregarParagrafo();
+        }
+        paragrafoAtual.push(linha.texto);
+      }
+
+      yAnterior = linha.y;
+      fonteAnterior = linha.fontSize;
+    }
+    descarregarParagrafo();
+
+    const corpoPagina = blocos.join("\n\n").trim();
+    if (corpoPagina) {
+      if (incluirQuebraPagina) {
+        paginasMd.push(`<!-- Página ${pIdx + 1} -->\n\n${corpoPagina}`);
+      } else {
+        paginasMd.push(corpoPagina);
+      }
+    }
+  }
+
+  await pdf.destroy();
+
+  const markdown = incluirQuebraPagina ? paginasMd.join("\n\n---\n\n") : paginasMd.join("\n\n");
+  if (!markdown.trim()) {
+    throw new Error(
+      "Este PDF parece ser composto apenas por imagens escaneadas (sem camada de texto selecionável)."
+    );
+  }
+  return {
+    markdown,
+    qtd: totalPaginas,
+    unidade: totalPaginas === 1 ? "pág." : "págs.",
+    imagens: imagensExtraidas,
+  };
+}
 
 // ---------------- Leitor ZIP nativo com proteção anti-Zip Bomb ----------------
 
@@ -168,10 +473,11 @@ function montarTabelaMd(linhas) {
 
 // ---------------- Conversores específicos no navegador ----------------
 
-async function converterDocxJs(arrayBuffer) {
+async function converterDocxJs(arrayBuffer, extrairImagens = false) {
   const entradas = await extrairEntradasZip(arrayBuffer);
   const xmlBytes = entradas.get("word/document.xml");
   if (!xmlBytes) throw new Error("word/document.xml não encontrado no DOCX.");
+  const imagens = extrairImagens ? extrairImagensDeZip(entradas, ["word/media/"]) : [];
 
   const doc = new DOMParser().parseFromString(bytesParaTexto(xmlBytes), "application/xml");
   const body = doc.getElementsByTagNameNS("*", "body")[0];
@@ -229,7 +535,7 @@ async function converterDocxJs(arrayBuffer) {
     }
   }
 
-  return blocos.join("\n\n");
+  return { markdown: blocos.join("\n\n"), imagens };
 }
 
 function colunaExcelParaIndice(ref) {
@@ -241,8 +547,9 @@ function colunaExcelParaIndice(ref) {
   return Math.max(0, idx - 1);
 }
 
-async function converterXlsxJs(arrayBuffer) {
+async function converterXlsxJs(arrayBuffer, extrairImagens = false) {
   const entradas = await extrairEntradasZip(arrayBuffer);
+  const imagens = extrairImagens ? extrairImagensDeZip(entradas, ["xl/media/"]) : [];
 
   // Strings compartilhadas
   const sharedStrings = [];
@@ -308,11 +615,17 @@ async function converterXlsxJs(arrayBuffer) {
     }
   });
 
-  return { markdown: secoes.join("\n\n"), qtd: folhas.length, unidade: folhas.length === 1 ? "aba" : "abas" };
+  return {
+    markdown: secoes.join("\n\n"),
+    qtd: folhas.length,
+    unidade: folhas.length === 1 ? "aba" : "abas",
+    imagens,
+  };
 }
 
-async function converterPptxJs(arrayBuffer, quebraSlide = false) {
+async function converterPptxJs(arrayBuffer, quebraSlide = false, extrairImagens = false) {
   const entradas = await extrairEntradasZip(arrayBuffer);
+  const imagens = extrairImagens ? extrairImagensDeZip(entradas, ["ppt/media/"]) : [];
   const slides = Array.from(entradas.keys())
     .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
     .sort((a, b) => Number(a.match(/(\d+)/)[1]) - Number(b.match(/(\d+)/)[1]));
@@ -336,13 +649,19 @@ async function converterPptxJs(arrayBuffer, quebraSlide = false) {
   });
 
   const sep = quebraSlide ? "\n\n---\n\n" : "\n\n";
-  return { markdown: partes.join(sep), qtd: slides.length, unidade: slides.length === 1 ? "slide" : "slides" };
+  return {
+    markdown: partes.join(sep),
+    qtd: slides.length,
+    unidade: slides.length === 1 ? "slide" : "slides",
+    imagens,
+  };
 }
 
-async function converterOdfJs(arrayBuffer, ext) {
+async function converterOdfJs(arrayBuffer, ext, extrairImagens = false) {
   const entradas = await extrairEntradasZip(arrayBuffer);
   const xmlBytes = entradas.get("content.xml");
   if (!xmlBytes) throw new Error("content.xml não encontrado no arquivo OpenDocument.");
+  const imagens = extrairImagens ? extrairImagensDeZip(entradas, ["Pictures/"]) : [];
 
   const doc = new DOMParser().parseFromString(bytesParaTexto(xmlBytes), "application/xml");
 
@@ -364,7 +683,7 @@ async function converterOdfJs(arrayBuffer, ext) {
       }
       if (linhas.length) secoes.push(`## ${nome}\n\n${montarTabelaMd(linhas)}`);
     });
-    return { markdown: secoes.join("\n\n"), qtd: tabelas.length, unidade: "abas" };
+    return { markdown: secoes.join("\n\n"), qtd: tabelas.length, unidade: "abas", imagens };
   }
 
   const blocos = [];
@@ -379,7 +698,7 @@ async function converterOdfJs(arrayBuffer, ext) {
       if (txt) blocos.push(txt);
     }
   }
-  return { markdown: blocos.join("\n\n"), qtd: 0, unidade: "" };
+  return { markdown: blocos.join("\n\n"), qtd: 0, unidade: "", imagens };
 }
 
 function parseCsvLinha(linha, delim) {
@@ -470,9 +789,9 @@ function converterIpynbJs(texto) {
 }
 
 /**
- * Converte um objeto File diretamente no navegador (sem servidor local).
+ * Converte um objeto File diretamente no navegador (100% offline, sem servidor local).
  */
-async function converterNoNavegador(file, opcoes = {}) {
+export async function converterNoNavegador(file, opcoes = {}) {
   const inicio = performance.now();
   const nome = file.name || "documento";
   const idx = nome.lastIndexOf(".");
@@ -482,24 +801,45 @@ async function converterNoNavegador(file, opcoes = {}) {
   let markdown = "";
   let qtd = 0;
   let unidade = "";
+  let imagens = [];
+  const querImagens = Boolean(opcoes.extrairImagens);
 
-  if (ext === ".docx") {
-    markdown = await converterDocxJs(await file.arrayBuffer());
+  if (ext === ".pdf") {
+    const res = await converterPdfJs(
+      await file.arrayBuffer(),
+      Boolean(opcoes.incluirQuebraPagina),
+      querImagens
+    );
+    markdown = res.markdown;
+    qtd = res.qtd;
+    unidade = res.unidade;
+    imagens = res.imagens || [];
+  } else if (ext === ".docx") {
+    const res = await converterDocxJs(await file.arrayBuffer(), querImagens);
+    markdown = res.markdown;
+    imagens = res.imagens || [];
   } else if (ext === ".xlsx") {
-    const res = await converterXlsxJs(await file.arrayBuffer());
+    const res = await converterXlsxJs(await file.arrayBuffer(), querImagens);
     markdown = res.markdown;
     qtd = res.qtd;
     unidade = res.unidade;
+    imagens = res.imagens || [];
   } else if (ext === ".pptx") {
-    const res = await converterPptxJs(await file.arrayBuffer(), Boolean(opcoes.incluirQuebraPagina));
+    const res = await converterPptxJs(
+      await file.arrayBuffer(),
+      Boolean(opcoes.incluirQuebraPagina),
+      querImagens
+    );
     markdown = res.markdown;
     qtd = res.qtd;
     unidade = res.unidade;
+    imagens = res.imagens || [];
   } else if (ext === ".odt" || ext === ".ods" || ext === ".odp") {
-    const res = await converterOdfJs(await file.arrayBuffer(), ext);
+    const res = await converterOdfJs(await file.arrayBuffer(), ext, querImagens);
     markdown = res.markdown;
     qtd = res.qtd;
     unidade = res.unidade;
+    imagens = res.imagens || [];
   } else if (ext === ".csv" || ext === ".tsv") {
     const texto = bytesParaTexto(new Uint8Array(await file.arrayBuffer()));
     const res = converterCsvJs(texto, nomeBase, ext);
@@ -525,13 +865,9 @@ async function converterNoNavegador(file, opcoes = {}) {
       const lang = ext.slice(1);
       markdown = `# ${nomeBase}\n\n\`\`\`${lang}\n${texto.trim()}\n\`\`\``;
     }
-  } else if (ext === ".pdf") {
-    throw new Error(
-      "Para converter PDF com alta fidelidade, abra o aplicativo ConversorMD local (ou use DOCX, XLSX, PPTX, ODT, CSV, HTML e TXT direto no navegador)."
-    );
   } else {
     throw new Error(
-      `O formato "${ext || "desconhecido"}" requer o aplicativo ConversorMD local aberto em segundo plano.`
+      `Formato "${ext || "desconhecido"}" ainda não suportado diretamente no navegador. Use PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, CSV, HTML, IPYNB, JSON ou TXT.`
     );
   }
 
@@ -550,6 +886,7 @@ async function converterNoNavegador(file, opcoes = {}) {
     num_palavras: numPalavras,
     tempo_segundos: tempo,
     markdown,
+    imagens,
     motor: "navegador",
   };
 }

@@ -40,7 +40,7 @@ manifest_firefox["sidebar_action"] = {
 manifest_firefox["browser_specific_settings"] = {
     "gecko": {
         "id": "conversor-md@rdchiara.github.io",
-        "strict_min_version": "113.0",
+        "strict_min_version": "115.0",
         "data_collection_permissions": {
             "required": ["none"]
         }

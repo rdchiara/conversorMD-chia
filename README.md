@@ -112,21 +112,24 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
-### Extensão de Navegador (Gemini, Claude.ai e ChatGPT)
+### Extensão de Navegador (Chrome, Edge e Firefox)
 
-A pasta [`extension/`](./extension) contém uma extensão **Manifest V3** pronta para **Chrome Web Store**, **Microsoft Edge Add-ons** e **Firefox Add-ons**:
+Instale diretamente pela loja oficial do seu navegador:
+- **Google Chrome / Microsoft Edge / Brave / Opera:** [Instalar na Chrome Web Store](https://chromewebstore.google.com/detail/aebfconboacoecgebmgphmiiikcdojbo)
+- **Mozilla Firefox:** [Instalar no Firefox Add-ons](https://addons.mozilla.org/pt-BR/firefox/addon/conversor-de-docs-para-md/)
 
-- **Modo híbrido:** funciona sozinha no navegador (offline, sem instalar o app) para `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML` e `TXT`. Se o executável `ConversorMD` estiver rodando em segundo plano, ela se conecta automaticamente a ele para liberar `PDF` com alta fidelidade (`pymupdf4llm`) e formatos legados.
-- **Inserção direta no chat:** clique em **Inserir no chat atual** para preencher automaticamente a caixa de mensagem do **Google Gemini**, **Claude.ai**, **ChatGPT** e outros chats de IA.
-- **Privacidade:** zero telemetria e zero envio externo — veja [PRIVACY.md](./PRIVACY.md) (pronto para informar como URL de Política de Privacidade na Chrome Web Store).
+A pasta [`extension/`](./extension) contém o código-fonte da extensão **Manifest V3** (`v1.2.0`):
 
-**Testar localmente no Chrome/Brave/Edge:** abra `chrome://extensions`, ative o *Modo do desenvolvedor*, clique em *Carregar sem compactação* e selecione a pasta `extension/`.
+- **100% offline no navegador (sem app externo):** converte `PDF` (via Mozilla `pdfjs-dist`), `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML` e `TXT` diretamente no seu navegador, sem enviar nada para servidores externos.
+- **Painel Lateral fixo (`Side Panel` / `Sidebar`):** fica aberto ao lado do chat sem fechar ao arrastar ou selecionar documentos do computador.
+- **Anexo `.md` real no chat + imagens opcionais:** clique em **Anexar `.md` no chat** para enviar o arquivo `.md` (e opcionalmente as imagens extraídas) direto para **Google Gemini**, **Claude.ai** ou **ChatGPT**, ou use **Inserir como texto**, **Copiar** ou **Baixar `.md`**.
+- **Privacidade:** zero coleta de dados e zero requisições externas — veja [PRIVACY.md](./PRIVACY.md).
 
-**Gerar o `.zip` para publicar na Chrome Web Store / Edge / Firefox:**
+**Gerar os pacotes `.zip` da extensão (Chrome/Edge e Firefox):**
 
 ```bash
 ./build_extensao.sh
-# Gera dist/conversor-md-extensao.zip pronto para upload na loja
+# Gera dist/conversor-md-chrome-edge.zip e dist/conversor-md-firefox.zip
 ```
 
 ### Integração via MCP / Plugin (Claude Desktop, Claude Code, Gemini CLI, Antigravity, Cursor e VS Code)
@@ -262,21 +265,24 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
-### Browser Extension (Gemini, Claude.ai & ChatGPT)
+### Browser Extension (Chrome, Edge & Firefox)
 
-The [`extension/`](./extension) folder ships a **Manifest V3** browser extension ready for **Chrome Web Store**, **Microsoft Edge Add-ons**, and **Firefox Add-ons**:
+Install directly from your browser's official store:
+- **Google Chrome / Microsoft Edge / Brave / Opera:** [Install from Chrome Web Store](https://chromewebstore.google.com/detail/aebfconboacoecgebmgphmiiikcdojbo)
+- **Mozilla Firefox:** [Install from Firefox Add-ons](https://addons.mozilla.org/pt-BR/firefox/addon/conversor-de-docs-para-md/)
 
-- **Hybrid engine:** works completely standalone in the browser (offline, no desktop app needed) for `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML`, and `TXT`. When your local `ConversorMD` app is running, it automatically upgrades to the local engine for high-fidelity `PDF` (`pymupdf4llm`) and legacy Office formats.
-- **One-click chat injection:** click **Inserir no chat atual** to insert the converted Markdown directly into **Google Gemini**, **Claude.ai**, **ChatGPT**, or any focused prompt input.
-- **Privacy:** zero tracking, zero remote servers — see [PRIVACY.md](./PRIVACY.md) (ready to use as your Chrome Web Store Privacy Policy URL).
+The [`extension/`](./extension) folder ships the **Manifest V3** (`v1.2.0`) extension source code:
 
-**Load locally in Chrome/Brave/Edge:** open `chrome://extensions`, enable *Developer mode*, click *Load unpacked*, and select the `extension/` folder.
+- **100% offline in-browser (no companion app needed):** converts `PDF` (via Mozilla `pdfjs-dist`), `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `CSV`, `TSV`, `HTML`, `IPYNB`, `JSON`, `XML`, and `TXT` locally inside your browser with zero external servers.
+- **Persistent Side Panel / Sidebar:** stays docked next to your AI chat without closing when dragging or picking local files.
+- **Direct `.md` file attachment + optional images:** click **Anexar `.md` no chat** to attach the converted `.md` file (and optionally extracted images) directly into **Google Gemini**, **Claude.ai**, or **ChatGPT**, or insert as text, copy, or download.
+- **Privacy:** zero tracking, zero remote servers — see [PRIVACY.md](./PRIVACY.md).
 
-**Build the store-ready `.zip` package:**
+**Build store-ready `.zip` packages (Chrome/Edge & Firefox):**
 
 ```bash
 ./build_extensao.sh
-# Outputs dist/conversor-md-extensao.zip ready for Chrome Web Store / Edge / Firefox upload
+# Outputs dist/conversor-md-chrome-edge.zip and dist/conversor-md-firefox.zip
 ```
 
 ### MCP Server & Agent Plugins (Claude Desktop, Claude Code, Gemini CLI, Antigravity, Cursor & VS Code)

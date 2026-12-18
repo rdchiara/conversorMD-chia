@@ -1,7 +1,7 @@
 {
   "name": "conversor-md",
   "displayName": "Conversor de Documentos para Markdown",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Converte documentos locais (PDF, DOCX, XLSX, PPTX, ODT, ODS, CSV, HTML, IPYNB e mais) em Markdown limpo 100% offline via servidor MCP.",
   "logo": "assets/logo.svg",
   "author": "Antigravity & contribuidores",

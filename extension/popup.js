@@ -1,30 +1,34 @@
 /**
- * Lógica do popup da extensão Conversor para Markdown.
- * Modo híbrido:
- * 1) Se o app ConversorMD local (127.0.0.1:8765) estiver ativo, usa-o para máxima fidelidade e todos os formatos.
- * 2) Caso contrário, converte diretamente no navegador com converterNoNavegador().
- * Permite copiar, baixar .md ou injetar o texto direto no chat ativo (Gemini, Claude, ChatGPT, etc.).
+ * Lógica do Painel Lateral da extensão Conversor para Markdown (v1.2.0).
+ * 100% autônoma e offline dentro do navegador (PDF via Mozilla PDF.js +
+ * DOCX, XLSX, PPTX, ODT, ODS, ODP, CSV, HTML, IPYNB, JSON e TXT em JS puro).
+ * Permite copiar, baixar .md ou injetar o texto direto no chat ativo
+ * (Google Gemini, Claude.ai, ChatGPT e outros).
  */
 
-const URL_LOCAL_PADRAO = "http://127.0.0.1:8765";
+import { converterNoNavegador } from "./converter.js";
+
+const api = typeof browser !== "undefined" ? browser : chrome;
 
 const estado = {
-  motorLocalAtivo: false,
   resultadoAtual: null,
 };
 
 const el = {
-  statusMotor: document.getElementById("status-motor"),
-  btnRecarregarMotor: document.getElementById("btn-recarregar-motor"),
-  btnAbrirApp: document.getElementById("btn-abrir-app"),
   zonaDrop: document.getElementById("zona-drop"),
   inputFile: document.getElementById("input-file"),
   optQuebra: document.getElementById("opt-quebra"),
+  optExtrairImagens: document.getElementById("opt-extrair-imagens"),
   mensagem: document.getElementById("mensagem-status"),
   secaoResultado: document.getElementById("secao-resultado"),
   resNome: document.getElementById("res-nome"),
   resMeta: document.getElementById("res-meta"),
   resTexto: document.getElementById("res-texto"),
+  boxImagens: document.getElementById("box-imagens"),
+  chkAnexarImagens: document.getElementById("chk-anexar-imagens"),
+  labelImagens: document.getElementById("label-imagens"),
+  btnBaixarImagens: document.getElementById("btn-baixar-imagens"),
+  btnAnexarChat: document.getElementById("btn-anexar-chat"),
   btnInserirChat: document.getElementById("btn-inserir-chat"),
   btnCopiar: document.getElementById("btn-copiar"),
   btnBaixar: document.getElementById("btn-baixar"),
@@ -41,88 +45,51 @@ function esconderMensagem() {
   el.mensagem.classList.add("oculto");
 }
 
-async function verificarMotorLocal() {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 900);
-  try {
-    const resp = await fetch(`${URL_LOCAL_PADRAO}/api/saude`, { signal: controller.signal });
-    clearTimeout(timer);
-    if (resp.ok) {
-      estado.motorLocalAtivo = true;
-      el.statusMotor.textContent = "🟢 Motor local ativo (todos os formatos)";
-      el.statusMotor.className = "status-motor local";
-      el.btnAbrirApp.classList.remove("oculto");
-      return;
-    }
-  } catch {
-    clearTimeout(timer);
+function u8ParaBase64(u8) {
+  let binario = "";
+  const passo = 0x8000;
+  for (let i = 0; i < u8.length; i += passo) {
+    binario += String.fromCharCode(...u8.subarray(i, i + passo));
   }
-  estado.motorLocalAtivo = false;
-  el.statusMotor.textContent = "🔵 Modo navegador offline (DOCX, XLSX, PPTX, ODT, CSV, HTML...)";
-  el.statusMotor.className = "status-motor navegador";
-}
-
-async function converterComMotorLocal(file) {
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("incluir_quebra_pagina", el.optQuebra.checked ? "true" : "false");
-  formData.append("limpar_texto", "true");
-
-  const resp = await fetch(`${URL_LOCAL_PADRAO}/api/converter-rapido`, {
-    method: "POST",
-    headers: { "X-Conversor-Req": "1" },
-    body: formData,
-  });
-  const dados = await resp.json();
-  if (!resp.ok) {
-    throw new Error(dados.detail || "Falha na conversão local.");
-  }
-  return { ...dados, motor: "local" };
+  return btoa(binario);
 }
 
 async function processarArquivo(file) {
   if (!file) return;
   esconderMensagem();
-  mostrarMensagem(`Convertendo "${file.name}"...`, "info");
+  mostrarMensagem(`Convertendo "${file.name}" localmente...`, "info");
 
   try {
-    let resultado;
-    if (estado.motorLocalAtivo) {
-      try {
-        resultado = await converterComMotorLocal(file);
-      } catch (errLocal) {
-        // Se o app local foi fechado ou falhou na rede, tenta fallback nativo no navegador
-        const ehErroRede = errLocal instanceof TypeError || /fetch|network/i.test(String(errLocal?.message || ""));
-        if (ehErroRede) {
-          await verificarMotorLocal();
-          resultado = await converterNoNavegador(file, {
-            incluirQuebraPagina: el.optQuebra.checked,
-            limparTexto: true,
-          });
-        } else {
-          throw errLocal;
-        }
-      }
-    } else {
-      resultado = await converterNoNavegador(file, {
-        incluirQuebraPagina: el.optQuebra.checked,
-        limparTexto: true,
-      });
-    }
+    const resultado = await converterNoNavegador(file, {
+      incluirQuebraPagina: el.optQuebra.checked,
+      extrairImagens: el.optExtrairImagens.checked,
+      limparTexto: true,
+    });
 
     estado.resultadoAtual = resultado;
     el.resNome.textContent = resultado.nome_md;
-    const unidade = resultado.num_paginas > 0 && resultado.rotulo_unidade
-      ? `${resultado.num_paginas} ${resultado.rotulo_unidade} • `
-      : "";
-    el.resMeta.textContent = `${resultado.tipo_documento} • ${unidade}${resultado.num_palavras} palavras`;
+    const unidade =
+      resultado.num_paginas > 0 && resultado.rotulo_unidade
+        ? `${resultado.num_paginas} ${resultado.rotulo_unidade} • `
+        : "";
+    const qtdImgs = resultado.imagens?.length || 0;
+    const infoImg = qtdImgs > 0 ? ` • ${qtdImgs} img` : "";
+    el.resMeta.textContent = `${resultado.tipo_documento} • ${unidade}${resultado.num_palavras} palavras${infoImg}`;
     el.resTexto.value = resultado.markdown;
+
+    if (qtdImgs > 0) {
+      el.labelImagens.textContent = `Anexar ${qtdImgs} imagem(ns) junto com o .md`;
+      el.chkAnexarImagens.checked = true;
+      el.boxImagens.classList.remove("oculto");
+    } else {
+      el.boxImagens.classList.add("oculto");
+    }
 
     el.zonaDrop.classList.add("oculto");
     el.secaoResultado.classList.remove("oculto");
     esconderMensagem();
   } catch (err) {
-    mostrarMensagem(err.message || "Erro ao converter arquivo.", "erro");
+    mostrarMensagem(err?.message || "Erro ao converter arquivo.", "erro");
   }
 }
 
@@ -205,15 +172,210 @@ function injetarTextoNoChatDaPagina(textoParaInserir) {
   }
 }
 
+/**
+ * Função injetada na aba ativa para anexar o resultado como um ARQUIVO .md real
+ * (e opcionalmente as imagens extraídas individualmente, nunca em .zip).
+ */
+async function anexarArquivoMdNaPagina(nomeArquivo, conteudoMd, imagensSerializadas = []) {
+  const base64ParaU8 = (b64) => {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  };
+
+  const criarDataTransfer = () => {
+    const dt = new DataTransfer();
+    // Usa text/plain com extensão .md para máxima compatibilidade no Gemini, Claude e ChatGPT
+    const arquivoMd = new File([conteudoMd], nomeArquivo, {
+      type: "text/plain",
+      lastModified: Date.now(),
+    });
+    dt.items.add(arquivoMd);
+
+    for (const img of imagensSerializadas) {
+      const arqImg = new File([base64ParaU8(img.b64)], img.nome, {
+        type: img.mime || "image/png",
+        lastModified: Date.now(),
+      });
+      dt.items.add(arqImg);
+    }
+    return dt;
+  };
+
+  // Percorre o DOM (incluindo Shadow Roots abertos) buscando inputs de arquivo compatíveis
+  const coletarInputsArquivo = (raiz) => {
+    const encontrados = [];
+    const visitar = (no) => {
+      if (!no || !no.querySelectorAll) return;
+      for (const inp of no.querySelectorAll('input[type="file"]')) {
+        encontrados.push(inp);
+      }
+      for (const elem of no.querySelectorAll("*")) {
+        if (elem.shadowRoot) visitar(elem.shadowRoot);
+      }
+    };
+    visitar(raiz);
+    return encontrados;
+  };
+
+  const aceitaMarkdown = (inp) => {
+    if (inp.webkitdirectory || inp.hasAttribute("webkitdirectory") || inp.hasAttribute("directory")) {
+      return false;
+    }
+    const acc = (inp.getAttribute("accept") || "").toLowerCase().trim();
+    if (!acc || acc === "*" || acc === "*/*") return true;
+    // Só aceita se declarar explicitamente texto/markdown (nunca inputs de .zip ou só imagem)
+    return (
+      acc.includes(".md") ||
+      acc.includes(".txt") ||
+      acc.includes("text/plain") ||
+      acc.includes("text/markdown")
+    );
+  };
+
+  const ehGemini = location.hostname.includes("gemini.google.com");
+
+  const tentarDrop = async () => {
+    const alvosDrop = [
+      document.querySelector("xap-attachments-drop-zone"),
+      document.querySelector("input-area-v2"),
+      document.querySelector("chat-window"),
+      document.querySelector('rich-textarea div.ql-editor[contenteditable="true"]'),
+      document.querySelector('div.ProseMirror[contenteditable="true"]'),
+      document.querySelector("#prompt-textarea"),
+      document.querySelector("main"),
+      document.body,
+    ].filter(Boolean);
+
+    const alvoDrop = alvosDrop[0];
+    if (!alvoDrop) return null;
+    try {
+      const dtDrop = criarDataTransfer();
+      for (const tipo of ["dragenter", "dragover", "drop"]) {
+        const ev = new DragEvent(tipo, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          dataTransfer: dtDrop,
+        });
+        alvoDrop.dispatchEvent(ev);
+      }
+      await new Promise((r) => setTimeout(r, 180));
+      return { ok: true, metodo: "drop" };
+    } catch {
+      return null;
+    }
+  };
+
+  const tentarInput = () => {
+    const inputs = coletarInputsArquivo(document).filter(aceitaMarkdown);
+    if (inputs.length === 0) return null;
+    const alvoInput = inputs[inputs.length - 1];
+    try {
+      const dt = criarDataTransfer();
+      alvoInput.files = dt.files;
+      alvoInput.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      alvoInput.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+      return { ok: true, metodo: "input" };
+    } catch {
+      return null;
+    }
+  };
+
+  // No Google Gemini, prioriza Drag & Drop (como arrastar o .md direto para o chat)
+  if (ehGemini) {
+    const resDrop = await tentarDrop();
+    if (resDrop) return resDrop;
+    const resInput = tentarInput();
+    if (resInput) return resInput;
+  } else {
+    // Em ChatGPT e Claude, <input type="file"> é o caminho mais direto
+    const resInput = tentarInput();
+    if (resInput) return resInput;
+    const resDrop = await tentarDrop();
+    if (resDrop) return resDrop;
+  }
+
+  // 3) Fallback: simula colar arquivo (ClipboardEvent paste) no editor focado
+  const editor =
+    document.querySelector('rich-textarea div.ql-editor[contenteditable="true"]') ||
+    document.querySelector('div.ProseMirror[contenteditable="true"]') ||
+    document.querySelector("#prompt-textarea") ||
+    document.activeElement;
+
+  if (editor) {
+    try {
+      editor.focus?.();
+      const dtPaste = criarDataTransfer();
+      const evPaste = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clipboardData: dtPaste,
+      });
+      editor.dispatchEvent(evPaste);
+      return { ok: true, metodo: "paste" };
+    } catch {
+      // Segue para erro amigável
+    }
+  }
+
+  return { ok: false, motivo: "Este site não expôs uma área de anexo compatível." };
+}
+
+async function anexarArquivoNoChatAtivo() {
+  if (!estado.resultadoAtual) return;
+  try {
+    const [aba] = await api.tabs.query({ active: true, currentWindow: true });
+    if (!aba?.id) throw new Error("Aba ativa não encontrada.");
+
+    const incluirImgs =
+      estado.resultadoAtual.imagens?.length > 0 && el.chkAnexarImagens.checked;
+    const imagensPayload = incluirImgs
+      ? estado.resultadoAtual.imagens.map((img) => ({
+          nome: img.nome,
+          mime: img.mime,
+          b64: u8ParaBase64(img.bytes),
+        }))
+      : [];
+
+    const resultados = await api.scripting.executeScript({
+      target: { tabId: aba.id },
+      func: anexarArquivoMdNaPagina,
+      args: [estado.resultadoAtual.nome_md, estado.resultadoAtual.markdown, imagensPayload],
+    });
+
+    const retorno = resultados?.[0]?.result;
+    if (retorno?.ok) {
+      const extra = imagensPayload.length > 0 ? ` + ${imagensPayload.length} imagem(ns)` : "";
+      mostrarMensagem(
+        `"${estado.resultadoAtual.nome_md}"${extra} anexado(s) ao chat!`,
+        "sucesso"
+      );
+    } else {
+      mostrarMensagem(
+        retorno?.motivo || "Não foi possível anexar automaticamente. Tente 'Inserir como texto' ou 'Baixar .md'.",
+        "info"
+      );
+    }
+  } catch {
+    mostrarMensagem(
+      "Não foi possível anexar nesta aba. Verifique se está no Gemini, Claude ou ChatGPT e tente novamente.",
+      "erro"
+    );
+  }
+}
+
 async function inserirNoChatAtivo() {
   if (!estado.resultadoAtual) return;
   const bloco = `<!-- Arquivo: ${estado.resultadoAtual.nome_md} -->\n\n${estado.resultadoAtual.markdown}`;
 
   try {
-    const [aba] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [aba] = await api.tabs.query({ active: true, currentWindow: true });
     if (!aba?.id) throw new Error("Aba ativa não encontrada.");
 
-    const resultados = await chrome.scripting.executeScript({
+    const resultados = await api.scripting.executeScript({
       target: { tabId: aba.id },
       func: injetarTextoNoChatDaPagina,
       args: [bloco],
@@ -274,6 +436,7 @@ el.zonaDrop.addEventListener("drop", (ev) => {
   if (arq) processarArquivo(arq);
 });
 
+el.btnAnexarChat.addEventListener("click", anexarArquivoNoChatAtivo);
 el.btnInserirChat.addEventListener("click", inserirNoChatAtivo);
 
 el.btnCopiar.addEventListener("click", async () => {
@@ -293,20 +456,28 @@ el.btnBaixar.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 });
 
+el.btnBaixarImagens.addEventListener("click", () => {
+  const imgs = estado.resultadoAtual?.imagens || [];
+  if (!imgs.length) return;
+  imgs.forEach((img, idx) => {
+    setTimeout(() => {
+      const blob = new Blob([img.bytes], { type: img.mime || "image/png" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = img.nome;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, idx * 180);
+  });
+});
+
 el.btnNovo.addEventListener("click", () => {
   estado.resultadoAtual = null;
+  el.boxImagens.classList.add("oculto");
   el.secaoResultado.classList.add("oculto");
   el.zonaDrop.classList.remove("oculto");
   esconderMensagem();
-});
-
-el.btnAbrirApp.addEventListener("click", () => {
-  chrome.windows.create({ url: URL_LOCAL_PADRAO });
-});
-
-el.btnRecarregarMotor.addEventListener("click", async () => {
-  el.statusMotor.textContent = "Verificando motor local...";
-  await verificarMotorLocal();
 });
 
 // Permite soltar o arquivo em qualquer ponto do painel lateral
@@ -320,5 +491,3 @@ window.addEventListener("drop", (ev) => {
   const arq = ev.dataTransfer?.files?.[0];
   if (arq) processarArquivo(arq);
 });
-
-verificarMotorLocal();

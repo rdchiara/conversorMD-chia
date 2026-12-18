@@ -11,16 +11,8 @@
       <img src="icons/icon32.png" alt="Ícone" width="26" height="26" />
       <div>
         <h1>Conversor → .MD</h1>
-        <span id="status-motor" class="status-motor carregando">Verificando motor local...</span>
+        <span id="status-motor" class="status-motor local">🟢 100% offline no navegador</span>
       </div>
-    </div>
-    <div class="topo-acoes">
-      <button id="btn-recarregar-motor" class="btn-mini" title="Verificar novamente se o ConversorMD local está aberto" type="button">
-        ↻
-      </button>
-      <button id="btn-abrir-app" class="btn-mini oculto" title="Abrir interface completa do ConversorMD" type="button">
-        ↗ App
-      </button>
     </div>
   </header>
 
@@ -30,18 +22,22 @@
       <input
         id="input-file"
         type="file"
-        accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.csv,.tsv,.html,.htm,.xml,.json,.yaml,.yml,.rtf,.epub,.ipynb,.txt,.md,.rst,.tex,.eml,.msg"
+        accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.csv,.tsv,.html,.htm,.xml,.json,.yaml,.yml,.ipynb,.txt,.md,.rst,.tex,.log"
         hidden
       />
       <div class="drop-icone">📄</div>
       <p class="drop-titulo">Arraste um documento aqui</p>
-      <p class="drop-sub">ou clique para escolher (DOCX, XLSX, PPTX, PDF, ODT, CSV, HTML...)</p>
+      <p class="drop-sub">ou clique para escolher (PDF, DOCX, XLSX, PPTX, ODT, CSV, HTML, IPYNB, TXT...)</p>
     </div>
 
     <div class="opcoes">
       <label class="chk">
         <input id="opt-quebra" type="checkbox" />
         <span>Separar páginas/slides (<code>---</code>)</span>
+      </label>
+      <label class="chk">
+        <input id="opt-extrair-imagens" type="checkbox" />
+        <span>Extrair imagens do documento (opcional)</span>
       </label>
     </div>
 
@@ -57,9 +53,21 @@
 
       <textarea id="res-texto" class="res-texto" readonly aria-label="Markdown convertido"></textarea>
 
+      <!-- Barra exibida somente quando imagens foram extraídas -->
+      <div id="box-imagens" class="box-imagens oculto">
+        <label class="chk">
+          <input id="chk-anexar-imagens" type="checkbox" checked />
+          <span id="label-imagens">Anexar imagens junto com o .md</span>
+        </label>
+        <button id="btn-baixar-imagens" class="btn-mini" type="button">⬇ Imagens</button>
+      </div>
+
       <div class="acoes-principais">
-        <button id="btn-inserir-chat" class="btn btn-primario" type="button">
-          ✨ Inserir no chat atual
+        <button id="btn-anexar-chat" class="btn btn-primario" type="button">
+          📎 Anexar .md no chat
+        </button>
+        <button id="btn-inserir-chat" class="btn btn-secundario" type="button">
+          ✨ Inserir como texto
         </button>
       </div>
 
@@ -72,10 +80,9 @@
   </main>
 
   <footer class="rodape">
-    <span>100% local • Compatível com Gemini, Claude e ChatGPT</span>
+    <span>100% local e offline • Nada sai do seu navegador</span>
   </footer>
 
-  <script src="converter.js"></script>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
