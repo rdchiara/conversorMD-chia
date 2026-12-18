@@ -7,11 +7,27 @@
 }
 
 body {
-  width: 380px;
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: #0f172a;
   color: #f1f5f9;
   padding: 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.topo-acoes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .oculto {
@@ -173,16 +189,17 @@ body {
 
 .res-texto {
   width: 100%;
-  height: 165px;
+  min-height: 240px;
+  flex: 1;
   resize: vertical;
   background: #162033;
   color: #e2e8f0;
   border: 1px solid #334155;
   border-radius: 9px;
-  padding: 9px;
+  padding: 10px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 0.76rem;
-  line-height: 1.45;
+  font-size: 0.78rem;
+  line-height: 1.5;
 }
 
 .btn {

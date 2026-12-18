@@ -15,6 +15,7 @@ const estado = {
 
 const el = {
   statusMotor: document.getElementById("status-motor"),
+  btnRecarregarMotor: document.getElementById("btn-recarregar-motor"),
   btnAbrirApp: document.getElementById("btn-abrir-app"),
   zonaDrop: document.getElementById("zona-drop"),
   inputFile: document.getElementById("input-file"),
@@ -87,7 +88,21 @@ async function processarArquivo(file) {
   try {
     let resultado;
     if (estado.motorLocalAtivo) {
-      resultado = await converterComMotorLocal(file);
+      try {
+        resultado = await converterComMotorLocal(file);
+      } catch (errLocal) {
+        // Se o app local foi fechado ou falhou na rede, tenta fallback nativo no navegador
+        const ehErroRede = errLocal instanceof TypeError || /fetch|network/i.test(String(errLocal?.message || ""));
+        if (ehErroRede) {
+          await verificarMotorLocal();
+          resultado = await converterNoNavegador(file, {
+            incluirQuebraPagina: el.optQuebra.checked,
+            limparTexto: true,
+          });
+        } else {
+          throw errLocal;
+        }
+      }
     } else {
       resultado = await converterNoNavegador(file, {
         incluirQuebraPagina: el.optQuebra.checked,
@@ -287,6 +302,23 @@ el.btnNovo.addEventListener("click", () => {
 
 el.btnAbrirApp.addEventListener("click", () => {
   chrome.windows.create({ url: URL_LOCAL_PADRAO });
+});
+
+el.btnRecarregarMotor.addEventListener("click", async () => {
+  el.statusMotor.textContent = "Verificando motor local...";
+  await verificarMotorLocal();
+});
+
+// Permite soltar o arquivo em qualquer ponto do painel lateral
+window.addEventListener("dragover", (ev) => {
+  ev.preventDefault();
+});
+
+window.addEventListener("drop", (ev) => {
+  if (ev.target === el.zonaDrop || el.zonaDrop.contains(ev.target)) return;
+  ev.preventDefault();
+  const arq = ev.dataTransfer?.files?.[0];
+  if (arq) processarArquivo(arq);
 });
 
 verificarMotorLocal();

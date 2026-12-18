@@ -59,9 +59,13 @@ if servidor_ativo; then
   exit 0
 fi
 
-# Inicia o servidor FastAPI em segundo plano
+# Inicia o servidor FastAPI totalmente desacoplado do launcher/terminal
 cd "$PROJETO_DIR"
-CONVERSOR_MD_PORT="$PORTA" nohup "$PYTHON_BIN" "$PROJETO_DIR/app.py" >>"$LOG_ARQUIVO" 2>&1 &
+if command -v setsid >/dev/null 2>&1; then
+  CONVERSOR_MD_PORT="$PORTA" setsid -f "$PYTHON_BIN" "$PROJETO_DIR/app.py" </dev/null >>"$LOG_ARQUIVO" 2>&1
+else
+  CONVERSOR_MD_PORT="$PORTA" nohup "$PYTHON_BIN" "$PROJETO_DIR/app.py" </dev/null >>"$LOG_ARQUIVO" 2>&1 &
+fi
 
 # Aguarda o servidor ficar pronto (até 15 segundos)
 for _ in $(seq 1 50); do

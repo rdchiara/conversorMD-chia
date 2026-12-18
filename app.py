@@ -116,13 +116,15 @@ async def middleware_seguranca(request: Request, call_next):
         elif not eh_origem_local:
             return JSONResponse(status_code=403, content={"detail": "Origem externa bloqueada."})
 
-    # Responde preflight CORS apenas para origens e rotas autorizadas
+    # Responde preflight CORS (incluindo Private Network Access do Chrome) apenas para origens autorizadas
     if metodo == "OPTIONS":
         resp_opt = Response(status_code=204)
         if eh_origem_local or (eh_origem_ext and caminho in _ROTAS_EXTENSAO_PERMITIDAS):
             resp_opt.headers["Access-Control-Allow-Origin"] = origem
             resp_opt.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
             resp_opt.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Conversor-Req"
+            if request.headers.get("access-control-request-private-network") == "true":
+                resp_opt.headers["Access-Control-Allow-Private-Network"] = "true"
             resp_opt.headers["Vary"] = "Origin"
         return resp_opt
 
